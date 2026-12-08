@@ -1,0 +1,172 @@
+/**
+ * 母音図上の感度計算・目標母音への調整提案モジュール（DOM非依存の純粋モジュール）
+ *
+ * 各スライダーを微小量だけ動かしたときの (F1, F2) の変化（数値微分）を求め、
+ * 目標母音への方向ベクトルとの内積から、最も近づけるスライダー上位2件を日本語で返す。
+ */
+
+import { PARAM_SPECS, clamp, computeVocalTract, sanitizeParams } from './articulator.js';
+import { computeTransferFunction } from './acoustics.js';
+import { extractFormants } from './formants.js';
+import { hzToBark } from './vowelData.js';
+
+function getF1F2(params, voiceType, acousticOptions = {}) {
+  const tract = computeVocalTract(params, voiceType);
+  const tf = computeTransferFunction(tract.sections, {
+    includeLosses: true,
+    includeRadiation: acousticOptions.includeRadiation ?? true,
+    radiationModel: acousticOptions.radiationModel ?? 'piston',
+    fMin: 0,
+    fMax: 3600,
+    df: acousticOptions.df ?? 15,
+  });
+  const formants = extractFormants(tf.freqs, tf.huMag, { maxFormants: 3 });
+  if (formants.length < 2) return null;
+  return { f1: formants[0].freq, f2: formants[1].freq };
+}
+
+/**
+ * 現在のパラメータにおける全8スライダーの (F1, F2) 感度ベクトルを数値微分で求める。
+ *
+ * @param {object} rawParams
+ * @param {'male'|'female'} voiceType
+ * @param {{f1: number, f2: number}|null} baseFormants - 既知の現在 (F1, F2)
+ * @param {object} acousticOptions
+ * @returns {Array<{
+ *   key: string, label: string, shortLabel: string, color: string,
+ *   df1PerUnit: number, df2PerUnit: number,
+ *   db1PerUnit: number, db2PerUnit: number,
+ *   magBark: number
+ * }>}
+ */
+export function computeFormantSensitivities(
+  rawParams,
+  voiceType = 'male',
+  baseFormants = null,
+  acousticOptions = {}
+) {
+  const params = sanitizeParams(rawParams);
+  const base = baseFormants || getF1F2(params, voiceType, acousticOptions);
+  if (!base) return [];
+
+  const step = 0.14;
+  const results = [];
+
+  for (const spec of PARAM_SPECS) {
+    const val = params[spec.key];
+    // 境界から離れていれば中心差分、端では片側差分
+    const pPlus = clamp(val + step, -1, 1);
+    const pMinus = clamp(val - step, -1, 1);
+    const span = pPlus - pMinus;
+    if (span < 1e-4) continue;
+
+    let fPlus = null;
+    let fMinus = null;
+
+    if (pPlus > val + 1e-4) {
+      fPlus = getF1F2({ ...params, [spec.key]: pPlus }, voiceType, acousticOptions);
+    } else {
+      fPlus = base;
+    }
+
+    if (pMinus < val - 1e-4) {
+      fMinus = getF1F2({ ...params, [spec.key]: pMinus }, voiceType, acousticOptions);
+    } else {
+      fMinus = base;
+    }
+
+    if (!fPlus || !fMinus) continue;
+
+    const df1PerUnit = (fPlus.f1 - fMinus.f1) / span;
+    const df2PerUnit = (fPlus.f2 - fMinus.f2) / span;
+    const db1PerUnit = (hzToBark(fPlus.f1) - hzToBark(fMinus.f1)) / span;
+    const db2PerUnit = (hzToBark(fPlus.f2) - hzToBark(fMinus.f2)) / span;
+    const magBark = Math.hypot(db1PerUnit, db2PerUnit);
+
+    results.push({
+      key: spec.key,
+      label: spec.label,
+      shortLabel: spec.shortLabel,
+      color: spec.color,
+      incText: spec.incText,
+      decText: spec.decText,
+      currentValue: val,
+      df1PerUnit,
+      df2PerUnit,
+      db1PerUnit,
+      db2PerUnit,
+      magBark,
+    });
+  }
+
+  return results;
+}
+
+/**
+ * 現在の (F1, F2) と目標 (F1, F2)、および感度ベクトルから、
+ * 目標に最も近づけるスライダー調整指示（上位2件）を求める。
+ *
+ * @param {{f1: number, f2: number}} currentF
+ * @param {{f1: number, f2: number}} targetF
+ * @param {Array} sensitivities - computeFormantSensitivities の戻り値
+ * @returns {{
+ *   distBark: number,
+ *   isClose: boolean,
+ *   suggestions: Array<{
+ *     key: string, label: string, shortLabel: string, color: string,
+ *     direction: 1|-1, score: number, instruction: string
+ *   }>
+ * }}
+ */
+export function recommendAdjustments(currentF, targetF, sensitivities) {
+  if (!currentF || !targetF || !Array.isArray(sensitivities)) {
+    return { distBark: Infinity, isClose: false, suggestions: [] };
+  }
+
+  const db1 = hzToBark(targetF.f1) - hzToBark(currentF.f1);
+  const db2 = hzToBark(targetF.f2) - hzToBark(currentF.f2);
+  const distBark = Math.hypot(db1, db2);
+
+  if (distBark < 0.30) {
+    return { distBark, isClose: true, suggestions: [] };
+  }
+
+  const u1 = db1 / distBark;
+  const u2 = db2 / distBark;
+
+  const scored = [];
+  for (const s of sensitivities) {
+    const rawDot = s.db1PerUnit * u1 + s.db2PerUnit * u2;
+    const direction = rawDot >= 0 ? 1 : -1;
+    const proj = Math.abs(rawDot);
+
+    // すでにスライダー端に張り付いている方向は除外
+    if (direction > 0 && s.currentValue >= 0.96) continue;
+    if (direction < 0 && s.currentValue <= -0.96) continue;
+    if (proj < 0.05) continue;
+
+    // 目標方向との一致度（cos類似度）も考慮し、横ずれが大きいだけの操作を抑える
+    const cosSim = s.magBark > 1e-6 ? proj / s.magBark : 0;
+    const effectiveScore = proj * (0.45 + 0.55 * cosSim);
+
+    scored.push({
+      key: s.key,
+      label: s.label,
+      shortLabel: s.shortLabel,
+      color: s.color,
+      direction,
+      score: effectiveScore,
+      dotBark: proj,
+      cosSim,
+      instruction: direction > 0 ? s.incText : s.decText,
+    });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+
+  return {
+    distBark,
+    isClose: false,
+    suggestions: scored.slice(0, 2),
+  };
+}
