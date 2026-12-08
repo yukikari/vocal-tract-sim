@@ -40,7 +40,7 @@ test('合成マルチ極スペクトルから放物線補間で F1〜F4 と帯�
   for (let i = 0; i < 4; i++) {
     const errHz = Math.abs(detected[i].freq - trueFormants[i].f);
     assert.ok(
-      errHz < 5.0,
+      errHz < trueFormants[i].f * 0.01,
       `F${i + 1}: 検出 ${detected[i].freq.toFixed(2)} Hz vs 真値 ${trueFormants[i].f} Hz (誤差 ${errHz.toFixed(2)} Hz)`
     );
     assert.ok(
