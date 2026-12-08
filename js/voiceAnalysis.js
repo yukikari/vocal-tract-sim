@@ -243,6 +243,44 @@ export function estimateF0Yin(frame, fs, options = {}) {
 }
 
 /**
+ * ハン窓付き DFT の単一周波数パワー（Goertzel 相当）。
+ */
+function bandPower(frame, fs, freq) {
+  const n = frame.length;
+  let re = 0;
+  let im = 0;
+  for (let i = 0; i < n; i++) {
+    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / Math.max(1, n - 1));
+    const ang = (2 * Math.PI * freq * i) / fs;
+    re += w * frame[i] * Math.cos(ang);
+    im -= w * frame[i] * Math.sin(ang);
+  }
+  return re * re + im * im;
+}
+
+/**
+ * オクターブ上の誤り（F1 が 2f0 付近にあり半周期で波形がほぼ繰り返す場合）を補正する。
+ * 候補 f0 の半分の奇数倍音（f0/2, 3f0/2, ...）に有意なエネルギーがあれば、真の f0 は半分とみなす。
+ * 窓内に半分の f0 が 8 周期以上入る場合だけ判定する（窓の漏れで誤判定しないため）。
+ *
+ * @returns {number} 補正後の f0
+ */
+export function correctOctaveError(frame, fs, f0, options = {}) {
+  const { f0Min = 65, thresholdDb = -30 } = options;
+  const half = f0 / 2;
+  const durationSec = frame.length / fs;
+  if (half < f0Min || half * durationSec < 8) return f0;
+
+  const nyq = 0.45 * fs;
+  let harm = 0;
+  let sub = 0;
+  for (let k = 1; k * f0 < nyq && k <= 12; k++) harm += bandPower(frame, fs, k * f0);
+  for (let k = 0; (k + 0.5) * f0 < nyq && k <= 12; k++) sub += bandPower(frame, fs, (k + 0.5) * f0);
+  if (harm <= 0) return f0;
+  return 10 * Math.log10(sub / harm) > thresholdDb ? half : f0;
+}
+
+/**
  * 自己相関法 + Levinson-Durbin 再帰により LPC 予測誤差フィルタ係数
  * A(z) = 1 + a[1] z^-1 + ... + a[order] z^-order を求める。
  */
@@ -592,7 +630,7 @@ function buildWaveformEnvelope(samples, numBuckets = 160) {
  */
 export function analyzeVoiceSignal(rawSamples, sampleRate, options = {}) {
   const voiceType = options.voiceType === 'female' ? 'female' : 'male';
-  const cfg = VOICE_ANALYSIS_CONFIG[voiceType];
+  const cfg = { ...VOICE_ANALYSIS_CONFIG[voiceType], ...(options.config || {}) };
   const maxDurationSec = options.maxDurationSec ?? 10.5;
 
   if (!rawSamples || rawSamples.length === 0 || !Number.isFinite(sampleRate) || sampleRate <= 0) {
@@ -630,7 +668,7 @@ export function analyzeVoiceSignal(rawSamples, sampleRate, options = {}) {
   const n = sig.length;
 
   // 2. プリエンファシス（50 Hz コーナー、約 +6 dB/oct で声門+放射傾斜を補償）
-  const preAlpha = Math.exp((-2 * Math.PI * 50) / fs);
+  const preAlpha = cfg.preEmphasis ?? Math.exp((-2 * Math.PI * 50) / fs);
   const pre = new Float64Array(n);
   if (n > 0) {
     pre[0] = sig[0];
@@ -641,7 +679,7 @@ export function analyzeVoiceSignal(rawSamples, sampleRate, options = {}) {
 
   // フレーム設定: YIN 40 ms / LPC 25 ms / ホップ 10 ms
   const hopLen = Math.max(1, Math.round(0.010 * fs));
-  const lpcWinLen = Math.round(0.025 * fs);
+  const lpcWinLen = Math.round((cfg.lpcWinSec ?? 0.025) * fs);
   const f0WinLen = Math.round(0.040 * fs);
   const lpcHalf = Math.floor(lpcWinLen / 2);
   const f0Half = Math.floor(f0WinLen / 2);
@@ -683,7 +721,7 @@ export function analyzeVoiceSignal(rawSamples, sampleRate, options = {}) {
         fallbackThreshold: 0.28,
       });
       if (yin) {
-        f0 = yin.f0;
+        f0 = correctOctaveError(f0Frame, fs, yin.f0, { f0Min: cfg.f0Min });
         cmndfMin = yin.cmndfMin;
         isVoiced = true;
         yinVoicedF0s.push(f0);
