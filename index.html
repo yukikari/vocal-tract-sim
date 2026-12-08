@@ -52,7 +52,13 @@
         <article class="card viz-card" data-panel="tract">
           <div class="card-head">
             <h2>① 声道（正中矢状断）</h2>
-            <span id="tractWarnChip" class="badge badge-warn hidden">閉鎖注意</span>
+            <div class="inline-opts">
+              <label class="check-inline">
+                <input type="checkbox" id="showTractLabelsChk" checked>
+                <span>部位名</span>
+              </label>
+              <span id="tractWarnChip" class="badge badge-warn hidden">閉鎖注意</span>
+            </div>
           </div>
           <div class="canvas-box">
             <canvas id="tractCanvas" aria-label="声道の正中矢状断と断面積"></canvas>
@@ -147,6 +153,42 @@
 
     <!-- 操作パネル群（スマホでは固定図の直下でプリセット・A/B・調音スライダーを続けて操作可能） -->
     <div class="controls-flow">
+      <!-- 声を読み込む（録音・ファイル読込 → フォルマント解析 → 声道形状推定） -->
+      <section class="card voice-card" id="voiceInputCard">
+        <div class="card-head">
+          <h3>声を読み込む（推定）</h3>
+          <span id="voiceConfidenceBadge" class="badge badge-muted hidden">--</span>
+        </div>
+
+        <div class="voice-actions">
+          <button type="button" id="recordVoiceBtn" class="btn btn-sm btn-voice">
+            <span id="recordBtnIcon" aria-hidden="true">●</span>
+            <span id="recordBtnText">録音開始</span>
+          </button>
+          <span id="recordTimerText" class="mono voice-timer hidden">0.0 / 10.0秒</span>
+          <label class="btn btn-sm file-btn" for="voiceFileInput">
+            <span>ファイル読込</span>
+          </label>
+          <input type="file" id="voiceFileInput" class="sr-only" accept="audio/*,.wav,.mp3,.m4a,.ogg,.aac,.flac">
+          <button type="button" id="clearVoiceBtn" class="btn btn-sm btn-ghost hidden">消去</button>
+        </div>
+
+        <p id="micReasonText" class="voice-note warn-text hidden"></p>
+        <p id="voiceStatusText" class="voice-note muted-xs">歌声を録音（最長10秒）または読み込むと、母音図に表示して声道形状を推定します。</p>
+
+        <div id="voiceMiniWrap" class="voice-mini-wrap hidden">
+          <canvas id="voiceWaveCanvas" aria-label="録音音声の波形と基本周波数"></canvas>
+        </div>
+
+        <div id="voiceResultBox" class="voice-result hidden" aria-live="polite">
+          <div class="voice-metrics mono" id="voiceMetricsText"></div>
+          <p id="voiceReasonBox" class="voice-note warn-text hidden"></p>
+          <p class="voice-note muted-xs">※ 声道形状は F1〜F3 からの推定です（同じ響きを生む形は一意ではありません）。推定形は A に保存され、目標母音を選ぶと B に反映されます。</p>
+        </div>
+
+        <p class="voice-privacy muted-xs">録音・読込データは端末内のみで処理し、外部へ送信しません。</p>
+      </section>
+
       <!-- 母音プリセット選択バー -->
       <section class="card preset-card">
         <div class="card-head">

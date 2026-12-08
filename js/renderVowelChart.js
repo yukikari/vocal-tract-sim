@@ -8,9 +8,10 @@
  *
  * 描画要素:
  *   - 日本語5母音・合唱IPA母音の公表基準点（タップ判定用座標配列を返す）
+ *   - 録音・読込音声のフォルマント軌跡（薄い点列）と代表点
  *   - 現在の (F1, F2) 点と最近傍母音
  *   - 目標母音への矢印
- *   - 各スライダーの感度矢印（色分け＋短縮ラベル）
+ *   - 各スライダーの感度矢印（色分け＋衝突回避つき外側ラベル）
  *   - A/B 比較点と A→B 矢印
  */
 
@@ -44,6 +45,15 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function rectOverlapArea(a, b, pad = 2) {
+  const x0 = Math.max(a.x0 - pad, b.x0);
+  const y0 = Math.max(a.y0 - pad, b.y0);
+  const x1 = Math.min(a.x1 + pad, b.x1);
+  const y1 = Math.min(a.y1 + pad, b.y1);
+  if (x1 <= x0 || y1 <= y0) return 0;
+  return (x1 - x0) * (y1 - y0);
+}
+
 function getColors() {
   const cs = getComputedStyle(document.documentElement);
   const get = (name, fb) => (cs.getPropertyValue(name).trim() || fb);
@@ -56,6 +66,8 @@ function getColors() {
     colorA: get('--color-a', '#d97706'),
     colorB: get('--color-b', '#059669'),
     targetColor: get('--target-color', '#dc2626'),
+    voiceColor: get('--voice-color', '#9333ea'),
+    voiceTrail: get('--voice-trail', 'rgba(147, 51, 234, 0.30)'),
     jaBadgeBg: get('--ja-badge-bg', 'rgba(37, 99, 235, 0.14)'),
     jaBadgeStroke: get('--ja-badge-stroke', '#2563eb'),
     ipaBadgeBg: get('--ipa-badge-bg', 'rgba(100, 116, 139, 0.13)'),
@@ -122,6 +134,8 @@ export function renderVowelChart(canvas, state) {
     formantsA = null,
     formantsB = null,
     showAB = false,
+    voiceTrajectory = null,
+    voiceRepresentative = null,
   } = state;
 
   ctx.clearRect(0, 0, w, h);
@@ -244,6 +258,7 @@ export function renderVowelChart(canvas, state) {
 
   // 母音記号のプロット（公表基準値があるもののみ）
   const hitTargets = [];
+  const softObstacles = [];
   ctx.save();
   for (const v of vowels) {
     const ref = v.formants[voiceType];
@@ -274,12 +289,103 @@ export function renderVowelChart(canvas, state) {
     ctx.font = `${isTarget ? '700' : '600'} ${isJa ? 11.5 : 12.5}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const label = isJa ? v.symbol : v.symbol;
-    ctx.fillText(label, x, y + 0.5);
+    ctx.fillText(v.symbol, x, y + 0.5);
 
     hitTargets.push({ vowel: v, x, y, r: Math.max(16, r + 4) });
+    softObstacles.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
   }
   ctx.restore();
+
+  // 録音・読込音声のフォルマント軌跡（薄い点列）と代表点
+  if (Array.isArray(voiceTrajectory) && voiceTrajectory.length > 0) {
+    ctx.save();
+    // 軌跡線（時間順）
+    ctx.strokeStyle = colors.voiceTrail;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    let started = false;
+    for (const pt of voiceTrajectory) {
+      if (!pt || !Number.isFinite(pt.f1) || !Number.isFinite(pt.f2)) continue;
+      const px = toX(pt.f2);
+      const py = toY(pt.f1);
+      if (!started) {
+        ctx.moveTo(px, py);
+        started = true;
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+
+    // 軌跡の薄い点列（安定区間フレームをわずかに濃く表示）
+    for (const pt of voiceTrajectory) {
+      if (!pt || !Number.isFinite(pt.f1) || !Number.isFinite(pt.f2)) continue;
+      const px = toX(pt.f2);
+      const py = toY(pt.f1);
+      ctx.fillStyle = colors.voiceColor;
+      ctx.globalAlpha = pt.isStable ? 0.34 : 0.16;
+      ctx.beginPath();
+      ctx.arc(px, py, pt.isStable ? 2.7 : 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  if (
+    voiceRepresentative &&
+    Number.isFinite(voiceRepresentative.f1) &&
+    Number.isFinite(voiceRepresentative.f2)
+  ) {
+    const rx = toX(voiceRepresentative.f2);
+    const ry = toY(voiceRepresentative.f1);
+    const lowConf = Boolean(voiceRepresentative.lowConfidence);
+    ctx.save();
+    // 目立つひし形マーカー
+    const sz = 8.5;
+    ctx.fillStyle = colors.voiceColor;
+    ctx.strokeStyle = colors.bg;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry - sz);
+    ctx.lineTo(rx + sz, ry);
+    ctx.lineTo(rx, ry + sz);
+    ctx.lineTo(rx - sz, ry);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (lowConf) {
+      ctx.strokeStyle = colors.voiceColor;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.arc(rx, ry, sz + 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 代表点ラベル
+    const repLabel = lowConf ? '録音(低信頼)' : '録音';
+    ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    const rtw = ctx.measureText(repLabel).width + 6;
+    const rth = 13;
+    const rlx = Math.max(padL + rtw * 0.5 + 2, Math.min(padL + plotW - rtw * 0.5 - 2, rx));
+    const rly = ry - sz - 9 >= padT + rth * 0.5 + 2 ? ry - sz - 9 : ry + sz + 9;
+    ctx.fillStyle = colors.bg;
+    ctx.globalAlpha = 0.88;
+    ctx.fillRect(rlx - rtw * 0.5, rly - rth * 0.5, rtw, rth);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = colors.voiceColor;
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(rlx - rtw * 0.5, rly - rth * 0.5, rtw, rth);
+    ctx.fillStyle = colors.voiceColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(repLabel, rlx, rly + 0.5);
+
+    softObstacles.push({ x0: rlx - rtw * 0.5, y0: rly - rth * 0.5, x1: rlx + rtw * 0.5, y1: rly + rth * 0.5 });
+    ctx.restore();
+  }
 
   // A/B 比較マーカーと A→B 矢印
   if (showAB) {
@@ -315,6 +421,7 @@ export function renderVowelChart(canvas, state) {
       ctx.textBaseline = 'middle';
       ctx.fillText(label, x, y + 0.5);
       ctx.restore();
+      softObstacles.push({ x0: x - 9, y0: y - 9, x1: x + 9, y1: y + 9 });
     };
     if (hasA) drawABDot(formantsA, 'A', colors.colorA);
     if (hasB) drawABDot(formantsB, 'B', colors.colorB);
@@ -326,57 +433,157 @@ export function renderVowelChart(canvas, state) {
     const cx = toX(currentF2);
     const cy = toY(currentF1);
 
-    // 1. スライダー感度矢印（+方向へ少し動かしたときの移動方向）
+    // 1. スライダー感度矢印（+方向へ少し動かしたときの移動方向）と外側ラベル（衝突回避つき）
     if (showSensitivities && Array.isArray(sensitivities) && sensitivities.length > 0) {
       const stepDelta = 0.28; // +0.28 動かしたときの見た目ベクトル
-      const placedLabels = [];
 
-      // 影響の大きい順に描画してラベル重なりを抑える
+      // 影響の大きい順に描画してラベル優先度を確保
       const sortedSens = [...sensitivities]
         .filter((s) => s.magBark >= 0.08)
         .sort((a, b) => b.magBark - a.magBark);
 
       ctx.save();
-      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+
+      // まず矢印ジオメトリを計算し、全矢印を描画＋矢印先端を障害物登録する
+      const arrowItems = [];
+      const tipObstacles = [
+        { x0: cx - 11, y0: cy - 11, x1: cx + 11, y1: cy + 11 },
+      ];
+
       for (const s of sortedSens) {
         const nf1 = Math.max(120, currentF1 + s.df1PerUnit * stepDelta);
         const nf2 = Math.max(300, currentF2 + s.df2PerUnit * stepDelta);
-        let tx = toX(nf2);
-        let ty = toY(nf1);
+        const rawTx = toX(nf2);
+        const rawTy = toY(nf1);
 
-        // 矢印長を視認しやすい範囲（16px〜54px）に軽くクランプ
-        const dx = tx - cx;
-        const dy = ty - cy;
+        const dx = rawTx - cx;
+        const dy = rawTy - cy;
         const rawLen = Math.hypot(dx, dy);
         if (rawLen < 7) continue;
-        const clampedLen = Math.max(18, Math.min(52, rawLen));
-        tx = cx + (dx / rawLen) * clampedLen;
-        ty = cy + (dy / rawLen) * clampedLen;
+
+        const ux = dx / rawLen;
+        const uy = dy / rawLen;
+        const clampedLen = Math.max(18, Math.min(50, rawLen));
+        const tx = cx + ux * clampedLen;
+        const ty = cy + uy * clampedLen;
 
         drawArrow(ctx, cx, cy, tx, ty, s.color, 1.8, 6);
 
-        // 矢印先端の先に短縮ラベル（既存ラベルと近すぎれば外側に少しずらす）
-        let lx = tx + (dx / rawLen) * 11;
-        let ly = ty + (dy / rawLen) * 10;
-        for (const prev of placedLabels) {
-          if (Math.hypot(lx - prev.x, ly - prev.y) < 16) {
-            ly += dy >= 0 ? 11 : -11;
-          }
-        }
-        lx = Math.max(padL + 14, Math.min(padL + plotW - 14, lx));
-        ly = Math.max(padT + 8, Math.min(padT + plotH - 8, ly));
-        placedLabels.push({ x: lx, y: ly });
-
         const lbl = `+${s.shortLabel}`;
-        const tw = ctx.measureText(lbl).width;
-        ctx.fillStyle = colors.bg;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(lx - tw * 0.5 - 2, ly - 6, tw + 4, 12);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = s.color;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(lbl, lx, ly);
+        const tw = ctx.measureText(lbl).width + 6;
+        const th = 13;
+
+        arrowItems.push({ s, lbl, tw, th, tx, ty, ux, uy, angle: Math.atan2(uy, ux) });
+        tipObstacles.push({ x0: tx - 5, y0: ty - 5, x1: tx + 5, y1: ty + 5 });
+      }
+
+      // 各ラベルを矢印の先の外側に置き、重なる場合は角度振り・外側押し出しで回避
+      const placedLabelRects = [];
+      const angleOffsets = [0, 0.32, -0.32, 0.65, -0.65, 1.0, -1.0, 1.38, -1.38];
+      const radialExtras = [0, 10, 20, 32];
+
+      for (const item of arrowItems) {
+        const { s, lbl, tw, th, tx, ty, ux, uy, angle } = item;
+        const hw = tw * 0.5;
+        const hh = th * 0.5;
+        const minX = padL + hw + 2;
+        const maxX = padL + plotW - hw - 2;
+        const minY = padT + hh + 2;
+        const maxY = padT + plotH - hh - 2;
+
+        // 矢印先端のすぐ外側の理想位置
+        const idealX = tx + ux * (hw + 5);
+        const idealY = ty + uy * (hh + 5);
+
+        let best = null;
+        let bestCost = Infinity;
+
+        for (const ext of radialExtras) {
+          for (const dAng of angleOffsets) {
+            const ang = angle + dAng;
+            const ax = Math.cos(ang);
+            const ay = Math.sin(ang);
+            const rawLx = tx + ax * (hw + 5 + ext);
+            const rawLy = ty + ay * (hh + 5 + ext);
+            const lx = Math.max(minX, Math.min(maxX, rawLx));
+            const ly = Math.max(minY, Math.min(maxY, rawLy));
+            const rect = { x0: lx - hw, y0: ly - hh, x1: lx + hw, y1: ly + hh };
+
+            let labelOverlap = 0;
+            for (const pr of placedLabelRects) {
+              labelOverlap += rectOverlapArea(rect, pr, 2.5);
+            }
+            let tipOverlap = 0;
+            for (const tr of tipObstacles) {
+              tipOverlap += rectOverlapArea(rect, tr, 1.5);
+            }
+            let softOverlap = 0;
+            for (const sr of softObstacles) {
+              softOverlap += rectOverlapArea(rect, sr, 1);
+            }
+
+            // 現在点より内側に回り込みすぎないよう軽くペナルティ
+            const inwardPenalty = ((lx - cx) * ux + (ly - cy) * uy) < 8 ? 35 : 0;
+            const clampPenalty = Math.hypot(lx - rawLx, ly - rawLy) * 1.4;
+            const distFromIdeal = Math.hypot(lx - idealX, ly - idealY);
+
+            const cost =
+              labelOverlap * 800 +
+              tipOverlap * 180 +
+              softOverlap * 12 +
+              inwardPenalty +
+              clampPenalty +
+              distFromIdeal * 0.9 +
+              Math.abs(dAng) * 4;
+
+            if (cost < bestCost) {
+              bestCost = cost;
+              best = { lx, ly, rect };
+              if (labelOverlap === 0 && tipOverlap === 0 && softOverlap === 0 && ext === 0 && dAng === 0) {
+                break;
+              }
+            }
+          }
+          if (best && bestCost < 4) break;
+        }
+
+        if (best) {
+          placedLabelRects.push(best.rect);
+
+          // 衝突回避で矢印先端から大きくずれた場合のみ薄い引き出し線で対応を明示
+          if (Math.hypot(best.lx - idealX, best.ly - idealY) > 12) {
+            const edgeX = Math.max(best.rect.x0, Math.min(best.rect.x1, tx));
+            const edgeY = Math.max(best.rect.y0, Math.min(best.rect.y1, ty));
+            ctx.strokeStyle = s.color;
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 0.9;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(tx, ty);
+            ctx.lineTo(edgeX, edgeY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 1;
+          }
+
+          ctx.fillStyle = colors.bg;
+          ctx.globalAlpha = 0.88;
+          roundRectPath(ctx, best.rect.x0, best.rect.y0, tw, th, 3);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          ctx.strokeStyle = s.color;
+          ctx.globalAlpha = 0.35;
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          ctx.fillStyle = s.color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lbl, best.lx, best.ly + 0.5);
+        }
       }
       ctx.restore();
     }

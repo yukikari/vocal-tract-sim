@@ -1,5 +1,8 @@
 /**
  * 伝達関数（dB）とフォルマント F1〜F4 表示 Canvas レンダラ（高DPI対応）
+ *
+ * F1〜F4 ラベル・ピーク点・「歌唱F帯」ラベルが互いに重ならないよう
+ * 矩形衝突判定つきでラベル配置を行う。
  */
 
 function setupHiDpiCanvas(canvas) {
@@ -31,7 +34,7 @@ function getColors() {
     accentFill: get('--tract-air', 'rgba(37, 99, 235, 0.12)'),
     colorA: get('--color-a', '#d97706'),
     colorB: get('--color-b', '#059669'),
-    sfBand: get('--sf-band', 'rgba(219, 39, 119, 0.08)'),
+    sfBand: get('--sf-band', 'rgba(219, 39, 119, 0.09)'),
     sfText: get('--sf-text', '#be185d'),
     peakColor: get('--peak-color', '#e11d48'),
   };
@@ -45,6 +48,15 @@ function sampleDbAtFreq(freqs, dbArr, freqHz) {
   const i1 = Math.min(freqs.length - 1, i0 + 1);
   const frac = Math.max(0, Math.min(1, idx - i0));
   return dbArr[i0] * (1 - frac) + dbArr[i1] * frac;
+}
+
+function rectOverlapArea(a, b, pad = 2) {
+  const x0 = Math.max(a.x0 - pad, b.x0);
+  const y0 = Math.max(a.y0 - pad, b.y0);
+  const x1 = Math.min(a.x1 + pad, b.x1);
+  const y1 = Math.min(a.y1 + pad, b.y1);
+  if (x1 <= x0 || y1 <= y0) return 0;
+  return (x1 - x0) * (y1 - y0);
 }
 
 export function renderSpectrum(canvas, tf, formants, options = {}) {
@@ -87,12 +99,29 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
   const sfX1 = toX(3500);
   ctx.fillStyle = colors.sfBand;
   ctx.fillRect(sfX0, padT, sfX1 - sfX0, plotH);
+
+  // 「歌唱F帯」ラベルはピーク群を避けて帯域の下端中央に配置し、障害物矩形として登録する
+  const sfLabelText = '歌唱F帯';
   ctx.save();
-  ctx.font = '10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+  ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+  const sfTw = ctx.measureText(sfLabelText).width + 6;
+  const sfTh = 13;
+  const sfCx = 0.5 * (sfX0 + sfX1);
+  const sfCy = padT + plotH - 9;
+  const sfRect = {
+    x0: sfCx - sfTw * 0.5,
+    y0: sfCy - sfTh * 0.5,
+    x1: sfCx + sfTw * 0.5,
+    y1: sfCy + sfTh * 0.5,
+  };
+  ctx.fillStyle = colors.bg;
+  ctx.globalAlpha = 0.78;
+  ctx.fillRect(sfRect.x0, sfRect.y0, sfTw, sfTh);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = colors.sfText;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText('歌唱F帯', 0.5 * (sfX0 + sfX1), padT + 4);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(sfLabelText, sfCx, sfCy);
   ctx.restore();
 
   // グリッド線（周波数・dB）
@@ -183,61 +212,138 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
   }
   drawCurve(tf, colors.accent, 2.2, [], true);
 
-  // フォルマント F1〜F4 ピークマーカーとラベル
+  // フォルマント F1〜F4 ピークマーカーと衝突回避つきラベル配置
   if (Array.isArray(formants)) {
     ctx.save();
-    ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    let lastLabelRight = -1e9;
-    let stagger = false;
+    ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
 
+    const peaks = [];
     for (let i = 0; i < Math.min(4, formants.length); i++) {
       const fm = formants[i];
       if (!fm || !Number.isFinite(fm.freq)) continue;
       const x = toX(fm.freq);
       const dbVal = sampleDbAtFreq(tf.freqs, tf.displayDb, fm.freq);
       const y = toY(dbVal);
+      const fNum = fm.formantNumber || (i + 1);
+      const text = `F${fNum} ${Math.round(fm.freq)}`;
+      const tw = ctx.measureText(text).width + 6;
+      const th = 14;
+      peaks.push({ x, y, fNum, text, tw, th });
+    }
 
-      // 垂直ドロップライン
+    // 1. まず全ドロップラインとピーク点を描画し、ピーク点自身も障害物として登録する
+    const obstacles = [sfRect];
+    for (const pk of peaks) {
       ctx.strokeStyle = colors.peakColor;
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.42;
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, padT + plotH);
+      ctx.moveTo(pk.x, pk.y);
+      ctx.lineTo(pk.x, padT + plotH);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
 
-      // ピーク点
       ctx.fillStyle = colors.peakColor;
       ctx.beginPath();
-      ctx.arc(x, y, 3.8, 0, Math.PI * 2);
+      ctx.arc(pk.x, pk.y, 3.8, 0, Math.PI * 2);
       ctx.fill();
 
-      // ラベル（重なり回避）
-      const fNum = fm.formantNumber || (i + 1);
-      const text = `F${fNum} ${Math.round(fm.freq)}`;
-      const tw = ctx.measureText(text).width;
-      const lx = Math.max(padL + tw * 0.5 + 2, Math.min(padL + plotW - tw * 0.5 - 2, x));
-      let ly = Math.max(padT + 12, y - 10);
-      if (lx - tw * 0.5 < lastLabelRight + 4) {
-        stagger = !stagger;
-        if (stagger) ly = Math.min(padT + plotH - 18, y + 16);
-      } else {
-        stagger = false;
+      obstacles.push({
+        x0: pk.x - 6,
+        y0: pk.y - 6,
+        x1: pk.x + 6,
+        y1: pk.y + 6,
+      });
+    }
+
+    // 2. 各ラベルを既存ラベル・ピーク印・「歌唱F帯」と重ならない最良位置へ配置
+    const placedLabels = [];
+    for (const pk of peaks) {
+      const hw = pk.tw * 0.5;
+      const hh = pk.th * 0.5;
+      const minX = padL + hw + 2;
+      const maxX = padL + plotW - hw - 2;
+      const minY = padT + hh + 2;
+      const maxY = padT + plotH - hh - 2;
+
+      const candidates = [
+        { dx: 0, dy: -16 },
+        { dx: 12, dy: -16 },
+        { dx: -12, dy: -16 },
+        { dx: 0, dy: 18 },
+        { dx: 0, dy: -31 },
+        { dx: 18, dy: 18 },
+        { dx: -18, dy: 18 },
+        { dx: 18, dy: -31 },
+        { dx: -18, dy: -31 },
+        { dx: hw + 10, dy: 0 },
+        { dx: -(hw + 10), dy: 0 },
+        { dx: 0, dy: 34 },
+        { dx: 24, dy: 34 },
+        { dx: -24, dy: 34 },
+        { dx: 0, dy: -46 },
+        { dx: 0, dy: 50 },
+      ];
+
+      let best = null;
+      let bestCost = Infinity;
+
+      for (const c of candidates) {
+        const lx = Math.max(minX, Math.min(maxX, pk.x + c.dx));
+        const ly = Math.max(minY, Math.min(maxY, pk.y + c.dy));
+        const rect = { x0: lx - hw, y0: ly - hh, x1: lx + hw, y1: ly + hh };
+
+        let overlap = 0;
+        for (const obs of obstacles) {
+          overlap += rectOverlapArea(rect, obs, 2);
+        }
+        for (const pl of placedLabels) {
+          overlap += rectOverlapArea(rect, pl, 3) * 1.5;
+        }
+
+        const dist = Math.hypot(lx - pk.x, ly - pk.y);
+        // ピーク直上を少し優先しつつ、重なりゼロを最優先にする
+        const cost = overlap * 500 + dist + (ly > pk.y ? 4 : 0);
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = { lx, ly, rect };
+          if (overlap === 0 && dist <= 18) break;
+        }
       }
-      lastLabelRight = lx + tw * 0.5;
 
-      ctx.fillStyle = colors.bg;
-      ctx.globalAlpha = 0.82;
-      ctx.fillRect(lx - tw * 0.5 - 2, ly - 7, tw + 4, 14);
-      ctx.globalAlpha = 1;
+      if (best) {
+        placedLabels.push(best.rect);
 
-      ctx.fillStyle = colors.peakColor;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, lx, ly);
+        // ピークから少し離れて配置された場合は細い引き出し線で対応を明示
+        if (Math.hypot(best.lx - pk.x, best.ly - pk.y) > 20) {
+          ctx.strokeStyle = colors.peakColor;
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(pk.x, pk.y);
+          ctx.lineTo(best.lx, best.ly);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.fillStyle = colors.bg;
+        ctx.globalAlpha = 0.88;
+        ctx.fillRect(best.rect.x0, best.rect.y0, pk.tw, pk.th);
+        ctx.globalAlpha = 1;
+
+        ctx.strokeStyle = colors.peakColor;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(best.rect.x0, best.rect.y0, pk.tw, pk.th);
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = colors.peakColor;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pk.text, best.lx, best.ly + 0.5);
+      }
     }
     ctx.restore();
   }

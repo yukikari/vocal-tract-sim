@@ -10,23 +10,33 @@
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-soft: rgba(37, 99, 235, 0.52);
-  --tract-head: #f2ece6;
-  --tract-profile: #94a3b8;
-  --tract-palate: #e7d4cf;
+  --tract-head: #f5e6d8;
+  --tract-skin-shade: #e8d2bf;
+  --tract-profile: #8d7f74;
+  --tract-bone: #fbf6ec;
+  --tract-bone-stroke: #b5a692;
+  --tract-cartilage: #dbe7ee;
+  --tract-cartilage-stroke: #6e8898;
+  --tract-nasal: #e4eef6;
+  --tract-palate: #eab8be;
   --tract-wall: #334155;
   --tract-air-bright: #e0f2fe;
-  --tract-tongue: #f5a6b5;
-  --tract-tongue-shade: #e27f93;
-  --tract-tongue-stroke: #be185d;
-  --tract-lip: #ecb2ba;
-  --tract-tooth: #fffdf8;
-  --tract-tooth-stroke: #94a3b8;
+  --tract-tongue: #ee96a5;
+  --tract-tongue-shade: #d56c82;
+  --tract-tongue-stroke: #b82552;
+  --tract-lip: #e495a1;
+  --tract-lip-stroke: #a64a5b;
+  --tract-tooth: #fffefa;
+  --tract-tooth-stroke: #8d99a6;
+  --tract-vocalfold: #d9486b;
   --tract-air: rgba(37, 99, 235, 0.13);
   --warn: #dc2626;
   --warn-fill: rgba(220, 38, 38, 0.22);
   --color-a: #d97706;
   --color-b: #059669;
   --target-color: #dc2626;
+  --voice-color: #9333ea;
+  --voice-trail: rgba(147, 51, 234, 0.30);
   --sf-band: rgba(219, 39, 119, 0.09);
   --sf-text: #be185d;
   --peak-color: #e11d48;
@@ -51,23 +61,33 @@
     --accent: #60a5fa;
     --accent-hover: #3b82f6;
     --accent-soft: rgba(96, 165, 250, 0.58);
-    --tract-head: #222c3c;
-    --tract-profile: #64748b;
-    --tract-palate: #342b34;
+    --tract-head: #2a303e;
+    --tract-skin-shade: #212734;
+    --tract-profile: #7b8ba3;
+    --tract-bone: #474e5c;
+    --tract-bone-stroke: #8d98aa;
+    --tract-cartilage: #334b5c;
+    --tract-cartilage-stroke: #7da6bf;
+    --tract-nasal: #1a293f;
+    --tract-palate: #633b48;
     --tract-wall: #cbd5e1;
-    --tract-air-bright: #1e3a5f;
-    --tract-tongue: #8b3b52;
-    --tract-tongue-shade: #b4536e;
+    --tract-air-bright: #193252;
+    --tract-tongue: #9a4259;
+    --tract-tongue-shade: #c4627b;
     --tract-tongue-stroke: #f472b6;
-    --tract-lip: #7a3e4d;
-    --tract-tooth: #e2e8f0;
-    --tract-tooth-stroke: #64748b;
+    --tract-lip: #8c4355;
+    --tract-lip-stroke: #dc8296;
+    --tract-tooth: #e8edf5;
+    --tract-tooth-stroke: #7a8799;
+    --tract-vocalfold: #fb7185;
     --tract-air: rgba(96, 165, 250, 0.18);
     --warn: #f87171;
     --warn-fill: rgba(248, 113, 113, 0.28);
     --color-a: #f59e0b;
     --color-b: #34d399;
     --target-color: #f87171;
+    --voice-color: #c084fc;
+    --voice-trail: rgba(192, 132, 252, 0.34);
     --sf-band: rgba(244, 114, 182, 0.12);
     --sf-text: #f472b6;
     --peak-color: #fb7185;
@@ -91,23 +111,33 @@
   --accent: #60a5fa;
   --accent-hover: #3b82f6;
   --accent-soft: rgba(96, 165, 250, 0.58);
-  --tract-head: #222c3c;
-  --tract-profile: #64748b;
-  --tract-palate: #342b34;
+  --tract-head: #2a303e;
+  --tract-skin-shade: #212734;
+  --tract-profile: #7b8ba3;
+  --tract-bone: #474e5c;
+  --tract-bone-stroke: #8d98aa;
+  --tract-cartilage: #334b5c;
+  --tract-cartilage-stroke: #7da6bf;
+  --tract-nasal: #1a293f;
+  --tract-palate: #633b48;
   --tract-wall: #cbd5e1;
-  --tract-air-bright: #1e3a5f;
-  --tract-tongue: #8b3b52;
-  --tract-tongue-shade: #b4536e;
+  --tract-air-bright: #193252;
+  --tract-tongue: #9a4259;
+  --tract-tongue-shade: #c4627b;
   --tract-tongue-stroke: #f472b6;
-  --tract-lip: #7a3e4d;
-  --tract-tooth: #e2e8f0;
-  --tract-tooth-stroke: #64748b;
+  --tract-lip: #8c4355;
+  --tract-lip-stroke: #dc8296;
+  --tract-tooth: #e8edf5;
+  --tract-tooth-stroke: #7a8799;
+  --tract-vocalfold: #fb7185;
   --tract-air: rgba(96, 165, 250, 0.18);
   --warn: #f87171;
   --warn-fill: rgba(248, 113, 113, 0.28);
   --color-a: #f59e0b;
   --color-b: #34d399;
   --target-color: #f87171;
+  --voice-color: #c084fc;
+  --voice-trail: rgba(192, 132, 252, 0.34);
   --sf-band: rgba(244, 114, 182, 0.12);
   --sf-text: #f472b6;
   --peak-color: #fb7185;
@@ -830,6 +860,112 @@ input[type="range"]::-moz-range-thumb {
   gap: 10px;
 }
 
+/* --- 声を読み込むパネル --- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-voice {
+  background: var(--voice-color);
+  border-color: var(--voice-color);
+  color: #ffffff;
+}
+
+.btn-voice:hover:not(:disabled) {
+  filter: brightness(1.06);
+  border-color: var(--voice-color);
+}
+
+.btn-voice.recording {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+.file-btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+.voice-timer {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.voice-note {
+  margin: 5px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.warn-text {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.voice-mini-wrap {
+  margin-top: 6px;
+  width: 100%;
+  height: 66px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--canvas-bg);
+}
+
+.voice-mini-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.voice-result {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.voice-metrics {
+  font-size: 11.5px;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.voice-privacy {
+  margin: 6px 0 0;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+}
+
+.badge-ok {
+  background: rgba(5, 150, 105, 0.14);
+  border: 1px solid var(--color-b);
+  color: var(--color-b);
+}
+
+.badge-mid {
+  background: rgba(217, 119, 6, 0.14);
+  border: 1px solid var(--color-a);
+  color: var(--color-a);
+}
+
 /* --- フッタ・モーダル --- */
 .footer {
   max-width: 1440px;
@@ -952,28 +1088,37 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .controls-flow {
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 10px;
   }
 
-  .preset-card {
-    grid-column: 1 / -1;
-    order: 2;
-  }
-
   .coaching-card {
+    grid-column: 1 / 3;
     order: 0;
   }
 
   .ab-card {
+    grid-column: 3 / 5;
     order: 1;
   }
 
-  .sliders-card {
+  .voice-card {
+    grid-column: 5 / 7;
+    order: 2;
+  }
+
+  .preset-card {
+    grid-column: 1 / -1;
     order: 3;
   }
 
-  .source-card {
+  .sliders-card {
+    grid-column: 1 / 5;
     order: 4;
+  }
+
+  .source-card {
+    grid-column: 5 / 7;
+    order: 5;
   }
 }

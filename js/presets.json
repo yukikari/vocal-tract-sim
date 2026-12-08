@@ -1,45 +1,351 @@
 {
   "meta": {
-    "provisional": true,
-    "generatedAt": null,
-    "note": "修正後のモデル・母音基準データに合わせた仮プリセット。node tools/make-presets.mjs を実行すると数値最適化済みプリセットを再生成できます。"
+    "provisional": false,
+    "generatedAt": "2026-12-08T08:09:28.344Z",
+    "note": "tools/make-presets.mjs による数値最適化済みプリセット（基準値未収録項目は仮プリセットを維持）。"
   },
   "male": {
-    "ja_a": { "jawOpen": 0.65, "tongueFrontBack": -0.35, "tongueHeight": -0.78, "tongueTipHeight": -0.1, "lipOpen": 0.45, "lipProtrusion": -0.1, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_i": { "jawOpen": -0.25, "tongueFrontBack": 0.85, "tongueHeight": 0.82, "tongueTipHeight": 0.08, "lipOpen": -0.05, "lipProtrusion": -0.25, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_u": { "jawOpen": -0.32, "tongueFrontBack": -0.2, "tongueHeight": 0.72, "tongueTipHeight": -0.1, "lipOpen": -0.35, "lipProtrusion": -0.1, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_e": { "jawOpen": 0.1, "tongueFrontBack": 0.68, "tongueHeight": 0.38, "tongueTipHeight": 0, "lipOpen": 0.12, "lipProtrusion": -0.15, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_o": { "jawOpen": 0.08, "tongueFrontBack": -0.68, "tongueHeight": 0.15, "tongueTipHeight": -0.15, "lipOpen": -0.58, "lipProtrusion": 0.35, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_i": { "jawOpen": -0.28, "tongueFrontBack": 0.9, "tongueHeight": 0.88, "tongueTipHeight": 0.08, "lipOpen": 0, "lipProtrusion": -0.3, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_e": { "jawOpen": -0.2, "tongueFrontBack": 0.8, "tongueHeight": 0.62, "tongueTipHeight": 0.05, "lipOpen": 0.05, "lipProtrusion": -0.2, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_eh": { "jawOpen": 0.35, "tongueFrontBack": 0.58, "tongueHeight": 0.08, "tongueTipHeight": 0, "lipOpen": 0.25, "lipProtrusion": -0.15, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_a": { "jawOpen": 0.78, "tongueFrontBack": -0.35, "tongueHeight": -0.88, "tongueTipHeight": -0.1, "lipOpen": 0.55, "lipProtrusion": -0.1, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_aa": { "jawOpen": 0.72, "tongueFrontBack": -0.78, "tongueHeight": -0.85, "tongueTipHeight": -0.15, "lipOpen": 0.35, "lipProtrusion": 0, "larynxHeight": -0.08, "epilarynxNarrow": 0 },
-    "ipa_ao": { "jawOpen": 0.32, "tongueFrontBack": -0.82, "tongueHeight": -0.25, "tongueTipHeight": -0.15, "lipOpen": -0.45, "lipProtrusion": 0.32, "larynxHeight": -0.08, "epilarynxNarrow": 0 },
-    "ipa_o": { "jawOpen": -0.18, "tongueFrontBack": -0.88, "tongueHeight": 0.52, "tongueTipHeight": -0.15, "lipOpen": -0.78, "lipProtrusion": 0.58, "larynxHeight": -0.1, "epilarynxNarrow": 0 },
-    "ipa_u": { "jawOpen": -0.25, "tongueFrontBack": -0.82, "tongueHeight": 0.88, "tongueTipHeight": -0.15, "lipOpen": -0.78, "lipProtrusion": 0.62, "larynxHeight": -0.08, "epilarynxNarrow": 0 },
-    "ipa_y": { "jawOpen": -0.25, "tongueFrontBack": 0.82, "tongueHeight": 0.84, "tongueTipHeight": 0.05, "lipOpen": -0.72, "lipProtrusion": 0.58, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_eu": { "jawOpen": -0.12, "tongueFrontBack": 0.74, "tongueHeight": 0.52, "tongueTipHeight": 0, "lipOpen": -0.58, "lipProtrusion": 0.45, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_oe": { "jawOpen": 0.38, "tongueFrontBack": 0.48, "tongueHeight": -0.05, "tongueTipHeight": 0, "lipOpen": -0.42, "lipProtrusion": 0.35, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_schwa": { "jawOpen": 0, "tongueFrontBack": 0, "tongueHeight": 0, "tongueTipHeight": 0, "lipOpen": 0, "lipProtrusion": 0, "larynxHeight": 0, "epilarynxNarrow": 0 }
+    "ja_a": {
+      "jawOpen": 0.439,
+      "tongueFrontBack": -0.714,
+      "tongueHeight": -0.796,
+      "tongueTipHeight": -0.009,
+      "lipOpen": 0.087,
+      "lipProtrusion": -0.003,
+      "larynxHeight": -0.006,
+      "epilarynxNarrow": -0.006
+    },
+    "ja_i": {
+      "jawOpen": -0.462,
+      "tongueFrontBack": 0.844,
+      "tongueHeight": 0.75,
+      "tongueTipHeight": 0.028,
+      "lipOpen": -0.068,
+      "lipProtrusion": 0.005,
+      "larynxHeight": -0.004,
+      "epilarynxNarrow": -0.003
+    },
+    "ja_u": {
+      "jawOpen": -0.29,
+      "tongueFrontBack": 0.02,
+      "tongueHeight": 1,
+      "tongueTipHeight": -0.014,
+      "lipOpen": -0.324,
+      "lipProtrusion": 0.012,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": -0.001
+    },
+    "ja_e": {
+      "jawOpen": -0.207,
+      "tongueFrontBack": 0.489,
+      "tongueHeight": 0.592,
+      "tongueTipHeight": 0.02,
+      "lipOpen": 0.149,
+      "lipProtrusion": -0.009,
+      "larynxHeight": 0.001,
+      "epilarynxNarrow": 0.001
+    },
+    "ja_o": {
+      "jawOpen": -0.129,
+      "tongueFrontBack": -0.666,
+      "tongueHeight": 1,
+      "tongueTipHeight": -0.016,
+      "lipOpen": -0.497,
+      "lipProtrusion": 0.365,
+      "larynxHeight": 0,
+      "epilarynxNarrow": 0
+    },
+    "ipa_i": {
+      "jawOpen": -0.687,
+      "tongueFrontBack": 0.755,
+      "tongueHeight": 0.681,
+      "tongueTipHeight": 0.129,
+      "lipOpen": -0.415,
+      "lipProtrusion": -0.001,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": -0.002
+    },
+    "ipa_e": {
+      "jawOpen": -0.349,
+      "tongueFrontBack": 0.5,
+      "tongueHeight": 0.835,
+      "tongueTipHeight": 0.015,
+      "lipOpen": 0.027,
+      "lipProtrusion": -0.004,
+      "larynxHeight": 0.002,
+      "epilarynxNarrow": 0
+    },
+    "ipa_eh": {
+      "jawOpen": -0.098,
+      "tongueFrontBack": 0.475,
+      "tongueHeight": 0.506,
+      "tongueTipHeight": 0.022,
+      "lipOpen": 0.293,
+      "lipProtrusion": -0.018,
+      "larynxHeight": 0.004,
+      "epilarynxNarrow": 0.002
+    },
+    "ipa_a": {
+      "jawOpen": 0.704,
+      "tongueFrontBack": -0.732,
+      "tongueHeight": -0.746,
+      "tongueTipHeight": -0.017,
+      "lipOpen": 0.307,
+      "lipProtrusion": -0.015,
+      "larynxHeight": -0.002,
+      "epilarynxNarrow": -0.002
+    },
+    "ipa_aa": {
+      "jawOpen": 0.802,
+      "tongueFrontBack": -0.895,
+      "tongueHeight": -1,
+      "tongueTipHeight": 0,
+      "lipOpen": 0.277,
+      "lipProtrusion": -0.02,
+      "larynxHeight": -0.002,
+      "epilarynxNarrow": -0.003
+    },
+    "ipa_ao": {
+      "jawOpen": 0.621,
+      "tongueFrontBack": -1,
+      "tongueHeight": 0.985,
+      "tongueTipHeight": -0.082,
+      "lipOpen": -0.72,
+      "lipProtrusion": 0.431,
+      "larynxHeight": -0.002,
+      "epilarynxNarrow": 0.002
+    },
+    "ipa_o": {
+      "jawOpen": -0.289,
+      "tongueFrontBack": -0.547,
+      "tongueHeight": 1,
+      "tongueTipHeight": -0.023,
+      "lipOpen": -0.728,
+      "lipProtrusion": 0.361,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_u": {
+      "jawOpen": -0.334,
+      "tongueFrontBack": -0.234,
+      "tongueHeight": 0.966,
+      "tongueTipHeight": -0.011,
+      "lipOpen": -0.836,
+      "lipProtrusion": 0.353,
+      "larynxHeight": -0.004,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_y": {
+      "jawOpen": -0.483,
+      "tongueFrontBack": 0.437,
+      "tongueHeight": 0.885,
+      "tongueTipHeight": -0.007,
+      "lipOpen": -0.358,
+      "lipProtrusion": 0.362,
+      "larynxHeight": -0.002,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_eu": {
+      "jawOpen": -0.606,
+      "tongueFrontBack": 0.093,
+      "tongueHeight": 0,
+      "tongueTipHeight": 0.015,
+      "lipOpen": -0.527,
+      "lipProtrusion": 0.355,
+      "larynxHeight": 0,
+      "epilarynxNarrow": 0
+    },
+    "ipa_oe": {
+      "jawOpen": -0.397,
+      "tongueFrontBack": 0.075,
+      "tongueHeight": 0.03,
+      "tongueTipHeight": 0.002,
+      "lipOpen": -0.46,
+      "lipProtrusion": 0.361,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_schwa": {
+      "jawOpen": 0,
+      "tongueFrontBack": 0,
+      "tongueHeight": 0,
+      "tongueTipHeight": 0,
+      "lipOpen": 0,
+      "lipProtrusion": 0,
+      "larynxHeight": 0,
+      "epilarynxNarrow": 0
+    }
   },
   "female": {
-    "ja_a": { "jawOpen": 0.68, "tongueFrontBack": -0.35, "tongueHeight": -0.8, "tongueTipHeight": -0.1, "lipOpen": 0.48, "lipProtrusion": -0.1, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_i": { "jawOpen": -0.25, "tongueFrontBack": 0.86, "tongueHeight": 0.84, "tongueTipHeight": 0.08, "lipOpen": -0.05, "lipProtrusion": -0.25, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_u": { "jawOpen": -0.28, "tongueFrontBack": -0.22, "tongueHeight": 0.68, "tongueTipHeight": -0.1, "lipOpen": -0.35, "lipProtrusion": -0.1, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_e": { "jawOpen": 0.1, "tongueFrontBack": 0.68, "tongueHeight": 0.38, "tongueTipHeight": 0, "lipOpen": 0.12, "lipProtrusion": -0.15, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ja_o": { "jawOpen": 0.08, "tongueFrontBack": -0.68, "tongueHeight": 0.15, "tongueTipHeight": -0.15, "lipOpen": -0.58, "lipProtrusion": 0.35, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_i": { "jawOpen": -0.28, "tongueFrontBack": 0.9, "tongueHeight": 0.88, "tongueTipHeight": 0.08, "lipOpen": 0, "lipProtrusion": -0.3, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_e": { "jawOpen": -0.18, "tongueFrontBack": 0.78, "tongueHeight": 0.58, "tongueTipHeight": 0.05, "lipOpen": 0.05, "lipProtrusion": -0.2, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_eh": { "jawOpen": 0.35, "tongueFrontBack": 0.6, "tongueHeight": 0.08, "tongueTipHeight": 0, "lipOpen": 0.25, "lipProtrusion": -0.15, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_a": { "jawOpen": 0.82, "tongueFrontBack": -0.32, "tongueHeight": -0.9, "tongueTipHeight": -0.1, "lipOpen": 0.58, "lipProtrusion": -0.1, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_aa": { "jawOpen": 0.72, "tongueFrontBack": -0.8, "tongueHeight": -0.85, "tongueTipHeight": -0.15, "lipOpen": 0.35, "lipProtrusion": 0, "larynxHeight": -0.08, "epilarynxNarrow": 0 },
-    "ipa_ao": { "jawOpen": 0.28, "tongueFrontBack": -0.82, "tongueHeight": -0.2, "tongueTipHeight": -0.15, "lipOpen": -0.5, "lipProtrusion": 0.35, "larynxHeight": -0.08, "epilarynxNarrow": 0 },
-    "ipa_o": { "jawOpen": -0.18, "tongueFrontBack": -0.88, "tongueHeight": 0.52, "tongueTipHeight": -0.15, "lipOpen": -0.78, "lipProtrusion": 0.58, "larynxHeight": -0.1, "epilarynxNarrow": 0 },
-    "ipa_u": { "jawOpen": -0.25, "tongueFrontBack": -0.82, "tongueHeight": 0.86, "tongueTipHeight": -0.15, "lipOpen": -0.78, "lipProtrusion": 0.62, "larynxHeight": -0.08, "epilarynxNarrow": 0 },
-    "ipa_y": { "jawOpen": -0.25, "tongueFrontBack": 0.78, "tongueHeight": 0.84, "tongueTipHeight": 0.05, "lipOpen": -0.74, "lipProtrusion": 0.62, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_eu": { "jawOpen": -0.15, "tongueFrontBack": 0.58, "tongueHeight": 0.48, "tongueTipHeight": 0, "lipOpen": -0.64, "lipProtrusion": 0.5, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_oe": { "jawOpen": 0.22, "tongueFrontBack": 0.42, "tongueHeight": 0.12, "tongueTipHeight": 0, "lipOpen": -0.48, "lipProtrusion": 0.38, "larynxHeight": 0, "epilarynxNarrow": 0 },
-    "ipa_schwa": { "jawOpen": 0.08, "tongueFrontBack": 0.05, "tongueHeight": -0.05, "tongueTipHeight": 0, "lipOpen": 0.05, "lipProtrusion": 0, "larynxHeight": 0, "epilarynxNarrow": 0 }
+    "ja_a": {
+      "jawOpen": 0.388,
+      "tongueFrontBack": -0.718,
+      "tongueHeight": -0.838,
+      "tongueTipHeight": -0.009,
+      "lipOpen": 0.046,
+      "lipProtrusion": -0.001,
+      "larynxHeight": -0.006,
+      "epilarynxNarrow": -0.007
+    },
+    "ja_i": {
+      "jawOpen": -0.485,
+      "tongueFrontBack": 0.748,
+      "tongueHeight": 0.777,
+      "tongueTipHeight": 0.003,
+      "lipOpen": -0.17,
+      "lipProtrusion": 0.012,
+      "larynxHeight": -0.006,
+      "epilarynxNarrow": -0.004
+    },
+    "ja_u": {
+      "jawOpen": -0.193,
+      "tongueFrontBack": -0.051,
+      "tongueHeight": 1,
+      "tongueTipHeight": -0.013,
+      "lipOpen": -0.32,
+      "lipProtrusion": 0.015,
+      "larynxHeight": -0.002,
+      "epilarynxNarrow": -0.002
+    },
+    "ja_e": {
+      "jawOpen": -0.273,
+      "tongueFrontBack": 0.459,
+      "tongueHeight": 0.573,
+      "tongueTipHeight": 0.021,
+      "lipOpen": 0.086,
+      "lipProtrusion": -0.005,
+      "larynxHeight": 0,
+      "epilarynxNarrow": 0
+    },
+    "ja_o": {
+      "jawOpen": -0.145,
+      "tongueFrontBack": -0.615,
+      "tongueHeight": 0.996,
+      "tongueTipHeight": -0.019,
+      "lipOpen": -0.549,
+      "lipProtrusion": 0.36,
+      "larynxHeight": 0.001,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_i": {
+      "jawOpen": -0.999,
+      "tongueFrontBack": 0.535,
+      "tongueHeight": 0.598,
+      "tongueTipHeight": 0.097,
+      "lipOpen": -0.335,
+      "lipProtrusion": -0.001,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_e": {
+      "jawOpen": -0.33,
+      "tongueFrontBack": 0.482,
+      "tongueHeight": 0.784,
+      "tongueTipHeight": 0.015,
+      "lipOpen": 0.017,
+      "lipProtrusion": -0.003,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_eh": {
+      "jawOpen": -0.155,
+      "tongueFrontBack": 0.381,
+      "tongueHeight": 0.408,
+      "tongueTipHeight": 0.019,
+      "lipOpen": 0.172,
+      "lipProtrusion": -0.009,
+      "larynxHeight": 0.002,
+      "epilarynxNarrow": 0.001
+    },
+    "ipa_a": {
+      "jawOpen": 0.811,
+      "tongueFrontBack": -0.745,
+      "tongueHeight": -0.741,
+      "tongueTipHeight": -0.02,
+      "lipOpen": 0.393,
+      "lipProtrusion": -0.022,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": 0
+    },
+    "ipa_aa": {
+      "jawOpen": 0.899,
+      "tongueFrontBack": -0.954,
+      "tongueHeight": -1,
+      "tongueTipHeight": -0.007,
+      "lipOpen": 0.113,
+      "lipProtrusion": -0.004,
+      "larynxHeight": -0.014,
+      "epilarynxNarrow": -0.016
+    },
+    "ipa_ao": {
+      "jawOpen": 0.453,
+      "tongueFrontBack": -1,
+      "tongueHeight": 1,
+      "tongueTipHeight": -0.097,
+      "lipOpen": -0.926,
+      "lipProtrusion": 0.428,
+      "larynxHeight": -0.017,
+      "epilarynxNarrow": -0.008
+    },
+    "ipa_o": {
+      "jawOpen": 0.064,
+      "tongueFrontBack": -0.746,
+      "tongueHeight": 1,
+      "tongueTipHeight": -0.059,
+      "lipOpen": -0.996,
+      "lipProtrusion": 0.367,
+      "larynxHeight": -0.007,
+      "epilarynxNarrow": -0.003
+    },
+    "ipa_u": {
+      "jawOpen": -0.193,
+      "tongueFrontBack": -0.158,
+      "tongueHeight": 1,
+      "tongueTipHeight": -0.106,
+      "lipOpen": -0.913,
+      "lipProtrusion": 0.432,
+      "larynxHeight": -0.008,
+      "epilarynxNarrow": -0.005
+    },
+    "ipa_y": {
+      "jawOpen": -0.711,
+      "tongueFrontBack": 0.486,
+      "tongueHeight": 0.692,
+      "tongueTipHeight": 0.016,
+      "lipOpen": -0.571,
+      "lipProtrusion": 0.357,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": 0
+    },
+    "ipa_eu": {
+      "jawOpen": -0.36,
+      "tongueFrontBack": -0.142,
+      "tongueHeight": 0.238,
+      "tongueTipHeight": -0.012,
+      "lipOpen": -0.698,
+      "lipProtrusion": 0.358,
+      "larynxHeight": 0.003,
+      "epilarynxNarrow": -0.003
+    },
+    "ipa_oe": {
+      "jawOpen": -0.341,
+      "tongueFrontBack": 0.02,
+      "tongueHeight": 0.101,
+      "tongueTipHeight": -0.01,
+      "lipOpen": -0.52,
+      "lipProtrusion": 0.362,
+      "larynxHeight": -0.002,
+      "epilarynxNarrow": -0.001
+    },
+    "ipa_schwa": {
+      "jawOpen": -0.281,
+      "tongueFrontBack": -0.064,
+      "tongueHeight": 0.15,
+      "tongueTipHeight": -0.003,
+      "lipOpen": -0.466,
+      "lipProtrusion": 0.008,
+      "larynxHeight": -0.001,
+      "epilarynxNarrow": 0.001
+    }
   }
 }

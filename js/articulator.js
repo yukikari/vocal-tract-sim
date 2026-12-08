@@ -361,9 +361,10 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
     const gTip = gaussian(u, 0.85, 0.055) * wNoLips;
     const gLip = smoothstep(0.86, 0.94, u);
     const gJaw = smoothstep(0.45, 0.90, u);
-    const gEpi = 1 - tPhx;
-    // 喉頭管出口直上の下咽頭のみを局所的に広げる窓（中心 u=0.19, σ=0.030）
-    const gLphxExp = gaussian(u, 0.19, 0.030) * wSupra;
+    const gEpi = 1 - smoothstep(0.130, 0.152, u);
+    // 喉頭管出口直上の下咽頭（u ≈ 0.15〜0.18）のみを局所的に広げる窓
+    // 咽頭狭め部（u >= 0.21）へ広がらないよう制限し、F1/F2 の変動を抑える
+    const gLphxExp = smoothstep(0.130, 0.152, u) * (1 - smoothstep(0.182, 0.206, u));
 
     // 1. 舌体の高さ + 前後位置による狭めと体積補償
     //    狭め量を d0 に比例させ、奥舌狭め (tongueFrontBack=-1, tongueHeight=+1) で約 0.30 cm^2 まで絞る
@@ -384,11 +385,12 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
     const dLip = (p.lipOpen >= 0 ? 0.95 * p.lipOpen : 1.15 * p.lipOpen) * gLip;
 
     // 5. 喉頭管の狭め（Sundberg 1974 歌唱フォルマント用）
-    //    中立約 1.0 cm^2 から約 0.37 cm^2 へ狭め、出口直上 (u≈0.19) を局所拡張して F1/F2 変動を抑制
+    //    中立約 1.0 cm^2 から約 0.40 cm^2 へ狭め、出口直上 (u≈0.15〜0.18) の下咽頭のみを
+    //    局所拡張して下端の音響アドミタンスを補償し、F1/F2 変動を ±5% 以内に抑制する
     const dEpi = (p.epilarynxNarrow >= 0
-      ? -0.48 * d0 * p.epilarynxNarrow
+      ? -0.46 * d0 * p.epilarynxNarrow
       : -0.55 * d0 * p.epilarynxNarrow) * gEpi;
-    const dLphxExp = (p.epilarynxNarrow > 0 ? 0.34 * p.epilarynxNarrow : 0) * gLphxExp;
+    const dLphxExp = (p.epilarynxNarrow > 0 ? 0.68 * p.epilarynxNarrow : 0) * gLphxExp;
 
     // 合計距離（男声 cm → 声種スケール）
     const dRaw = (d0 + dConstr + dPhx + dFront + dJaw + dTip + dLip + dEpi + dLphxExp) * wScale;

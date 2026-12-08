@@ -67,7 +67,7 @@ export function evaluateVowelObjective(vec, target, voiceType = 'male', options 
     includeRadiation: true,
     radiationModel: 'piston',
     fMin: 0,
-    fMax: target.f3 ? 4200 : 3400,
+    fMax: target.f3 ? Math.max(4200, Math.min(5000, target.f3 + 600)) : 3400,
     df,
   });
   const formants = extractFormants(tf.freqs, tf.huMag, { maxFormants: 4, voiceType });

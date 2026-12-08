@@ -16,6 +16,7 @@ python3 -m http.server 8000
 2. スマートフォン幅では選択中の図が画面上部（高さ 40〜45% 程度）に固定され、その下で **母音プリセット**、**A/B 比較**、**8つの調音スライダー** をスクロールしながら見比べて操作できます。
 3. **目標母音** を選ぶと、母音図上に目標への矢印と各スライダーの感度矢印が表示され、最も近づく動かし方の上位2件を日本語で提案します。
 4. **A/B 比較** で「A（今の歌い方）」と「B（直した後）」を保存すると、3つの図に重ね表示し、ボタンで音を切り替えて聞き比べられます。
+5. **声を読み込む（推定）** パネルでマイク録音（最長 10 秒）または音声ファイル（WAV / MP3 / M4A 等）を読み込むと、母音図上にフォルマント軌跡と代表点が表示され、声道形状を逆推定して自動で A に保存します。続けて目標母音を選ぶと B にそのプリセットが入り、そのまま A/B 比較と調整提案につながります。録音・読込データは端末内でのみ処理し、外部へ送信しません。
 
 ### テスト実行（Node.js 18+）
 
@@ -41,7 +42,7 @@ node tools/make-presets.mjs
 - 断面積は部位ごとの係数を滑らかに変化させた Heinz & Stevens 型のべき乗則で計算し、$A_i \ge A_{\min} = 0.02\text{ cm}^2$ を保証します。
   $$A_i = \alpha_i \, d_i^{\beta_i}$$
   - 出典: Heinz, J. M. & Stevens, K. N. (1965). *On the relations between lateral cineradiographs, area functions, and acoustic spectra of speech.* Proc. 5th ICA, A44.
-- 喉頭管は長さ約 $2.5\text{–}3.0\text{ cm}$・中立断面積約 $1.0\text{ cm}^2$ とし、狭め時に出口直上（$u \approx 0.19$）の下咽頭のみを局所拡張することで、F1/F2 の変動を抑えつつ $2.5\text{–}3.2\text{ kHz}$ 帯（歌唱フォルマント）を強調します。
+- 喉頭管は長さ約 $2.5\text{–}3.0\text{ cm}$・中立断面積約 $1.0\text{ cm}^2$ とし、狭め時に出口直上（$u \approx 0.15\text{–}0.18$）の下咽頭のみを局所拡張して下端の音響アドミタンスを補償することで、F1/F2 の変動を $\pm 5\%$ 以内に抑えつつ $2.5\text{–}3.5\text{ kHz}$ 帯（歌唱フォルマント）を強調します。
   - 出典: Sundberg, J. (1974). *Articulatory interpretation of the "singing formant".* JASA, 55(4), 838–844.
 
 ### 2. 音響計算（`js/acoustics.js`）
@@ -67,6 +68,16 @@ node tools/make-presets.mjs
 - 感度計算（`js/sensitivity.js`）は基準値と摂動値で同じ周波数刻み（既定 $10\text{ Hz}$）を用いて数値微分します。
 - 声門音源は Rosenberg (1971) 型の多項式パルス（開放率 $O_q$・スペクトル傾斜可変）をフーリエ級数展開し、各倍音 $k f_0$ に放射込み伝達関数を掛けた Web Audio `PeriodicWave` の2系統クロスフェードで再生します。
   - 出典: Rosenberg, A. E. (1971). *Effect of glottal pulse shape on the quality of natural vowels.* JASA, 49(2B), 583–590.
+
+### 5. 音声解析・声道形状の逆推定（`js/voiceAnalysis.js`）
+- **基本周波数 $f_0$ 推定**: 40 ms 窓の YIN 法（de Cheveigné & Kawahara 2002）で周期性を判定し、無音・無声区間を除外して放物線補間により $f_0$ を求めます。
+- **フォルマント推定**: アンチエイリアシング付き窓付き sinc リサンプラでダウンサンプル（男声 10 kHz / 女声 11 kHz）した後、プリエンファシス（約 +6 dB/oct）、25 ms ハミング窓、自己相関法 LPC（Levinson-Durbin、次数は男声 12 / 女声 10）、Aberth-Ehrlich 法による複素多項式求根を行い、帯域幅と帯域妥当性で選別して F1〜F3 の時系列を得ます。
+- **代表値と信頼度**: 近傍フレームの $f_0$・F1・F2 の相対変動が小さい安定区間を抽出し、その中央値を代表値にします。$f_0 \ge 350\text{ Hz}$、有声フレーム数が少ない、または F1/F2 のばらつきが大きい場合は「信頼度: 低」と理由を表示します。
+- **声道形状の逆推定**: 母音図上の最近傍母音プリセットを初期値とし、正則化付き Nelder-Mead 法（喉頭の高さ・唇の突き出し・喉頭管への正則化を強めに設定）を分割実行（メインスレッドを長時間ブロックしない非同期チャンク実行）して代表 F1〜F3 に近づく調音パラメータを求めます。
+- **制約事項**:
+  - **高い声での不安定さ**: 女声高音域など $f_0$ が高い声（目安 350 Hz 以上）では倍音間隔が広がるため、フォルマント推定が不安定になりやすくなります。
+  - **逆推定の非一意性**: 同じ F1〜F3 を生み出す声道形状は一意に決まらないため、表示される声道形状はあくまで「推定」です。
+  - **マイク録音の動作環境**: ブラウザのセキュリティ仕様により、`getUserMedia` によるマイク録音は **HTTPS 環境**（GitHub Pages 等）または `localhost` でのみ動作します。埋め込みフレーム（iframe）や権限拒否・非対応環境ではマイクボタンを無効化して理由を表示します（音声ファイル読込はそのまま利用できます）。
 
 ## 母音基準データの出典（`js/vowelData.js`）
 
@@ -98,12 +109,13 @@ node tools/make-presets.mjs
 - `js/optimizer.js`: Nelder-Mead プリセット最適化（DOM非依存）
 - `js/sensitivity.js`: 数値微分による感度ベクトル・日本語調整提案（DOM非依存）
 - `js/glottalSource.js`: Rosenberg 声門音源・音名変換（DOM非依存）
+- `js/voiceAnalysis.js`: YIN f0 推定・自己相関 LPC フォルマント解析・分割実行 Nelder-Mead 逆推定・テスト用数値合成（DOM非依存）
 - `js/presets.json` / `js/presets.js`: 母音プリセットデータとローダ
 - `js/audio.js`: Web Audio API 倍音加算合成エンジン
-- `js/renderTract.js` / `js/renderSpectrum.js` / `js/renderVowelChart.js`: 高DPI Canvas 描画
-- `js/app.js`: UI コントローラ
+- `js/renderTract.js` / `js/renderSpectrum.js` / `js/renderVowelChart.js`: 高DPI Canvas 描画（解剖学的正中矢状断・重なり回避ラベル・録音軌跡）
+- `js/app.js`: UI コントローラ（マイク録音・ファイル読込・A/B 自動連携を含む）
 - `tools/make-presets.mjs`: プリセット最適化生成スクリプト
-- `tests/*.test.js`: `node --test` 用ユニットテスト
+- `tests/*.test.js`: `node --test` 用ユニットテスト（`acoustics` / `articulator` / `formants` / `vowelData` / `voiceAnalysis`）
 - `package.json`: ES Modules 指定（`"type": "module"`・外部依存なし）
 
 ## ライセンス
