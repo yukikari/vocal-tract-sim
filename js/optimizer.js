@@ -70,9 +70,9 @@ export function evaluateVowelObjective(vec, target, voiceType = 'male', options 
     fMax: target.f3 ? 4200 : 3400,
     df,
   });
-  const formants = extractFormants(tf.freqs, tf.huMag, { maxFormants: 4 });
+  const formants = extractFormants(tf.freqs, tf.huMag, { maxFormants: 4, voiceType });
 
-  if (formants.length < 2) {
+  if (!formants[0] || !formants[1]) {
     return 1e4 + boundPenalty;
   }
 
@@ -82,7 +82,7 @@ export function evaluateVowelObjective(vec, target, voiceType = 'male', options 
   const e2 = Math.log(f2 / target.f2);
   let loss = e1 * e1 + e2 * e2;
 
-  if (target.f3 && formants.length >= 3) {
+  if (target.f3 && formants[2]) {
     const e3 = Math.log(formants[2].freq / target.f3);
     loss += f3Weight * e3 * e3;
   }
@@ -261,7 +261,7 @@ export function optimizeVowelPreset(target, voiceType = 'male', options = {}) {
     fMax: 5000,
     df: 10,
   });
-  const achieved = extractFormants(finalTf.freqs, finalTf.huMag, { maxFormants: 4 });
+  const achieved = extractFormants(finalTf.freqs, finalTf.huMag, { maxFormants: 4, voiceType });
 
   return {
     params: bestParams,

@@ -16,17 +16,20 @@ import { extractFormants } from './formants.js';
 import {
   VOWELS,
   VOWEL_SOURCES,
+  CARDINAL_VOWELS,
   getVowelById,
   getVowelsByGroup,
   findNearestVowel,
 } from './vowelData.js';
 import { computeFormantSensitivities, recommendAdjustments } from './sensitivity.js';
-import { loadPresets, getPresetParams } from './presets.js';
+import { loadPresets, getPresetParams, FALLBACK_PRESETS } from './presets.js';
 import { freqToNoteLabel } from './glottalSource.js';
 import { VocalSynthEngine } from './audio.js';
 import { renderVocalTract } from './renderTract.js';
 import { renderSpectrum } from './renderSpectrum.js';
 import { renderVowelChart } from './renderVowelChart.js';
+
+const SPECTRUM_DF = 10;
 
 const synth = new VocalSynthEngine();
 
@@ -45,9 +48,10 @@ const state = {
   chartGroup: 'all',
   axisScale: 'bark',
   showSensitivities: true,
+  showCardinal: false,
   activePresetId: 'ja_a',
   targetVowelId: '',
-  presets: null,
+  presets: FALLBACK_PRESETS,
 
   // A/B 比較
   slotA: null,
@@ -69,6 +73,9 @@ const el = {
   playBtn: document.getElementById('playBtn'),
   playBtnIcon: document.getElementById('playBtnIcon'),
   playBtnText: document.getElementById('playBtnText'),
+  mobilePlayBtn: document.getElementById('mobilePlayBtn'),
+  mobilePlayIcon: document.getElementById('mobilePlayIcon'),
+  mobilePlayText: document.getElementById('mobilePlayText'),
   themeBtn: document.getElementById('themeBtn'),
   sourcesBtn: document.getElementById('sourcesBtn'),
   footerSourcesBtn: document.getElementById('footerSourcesBtn'),
@@ -83,6 +90,7 @@ const el = {
   f4Val: document.getElementById('f4Val'),
   f0Readout: document.getElementById('f0Readout'),
 
+  vizStickyWrap: document.getElementById('vizStickyWrap'),
   vizGrid: document.getElementById('vizGrid'),
   tractCanvas: document.getElementById('tractCanvas'),
   spectrumCanvas: document.getElementById('spectrumCanvas'),
@@ -94,6 +102,7 @@ const el = {
   chartGroupSel: document.getElementById('chartGroupSel'),
   axisScaleSel: document.getElementById('axisScaleSel'),
   showSensChk: document.getElementById('showSensChk'),
+  showCardinalChk: document.getElementById('showCardinalChk'),
   targetVowelSel: document.getElementById('targetVowelSel'),
 
   targetInfoText: document.getElementById('targetInfoText'),
@@ -137,6 +146,20 @@ const sliderValEls = new Map();
 
 let sensTimer = null;
 
+function syncPlayButtons(playing) {
+  const buttons = [
+    { btn: el.playBtn, icon: el.playBtnIcon, text: el.playBtnText },
+    { btn: el.mobilePlayBtn, icon: el.mobilePlayIcon, text: el.mobilePlayText },
+  ];
+  for (const item of buttons) {
+    if (!item.btn) continue;
+    item.btn.classList.toggle('playing', playing);
+    item.btn.setAttribute('aria-pressed', String(playing));
+    if (item.icon) item.icon.textContent = playing ? '■' : '▶';
+    if (item.text) item.text.textContent = playing ? '停止' : '再生';
+  }
+}
+
 function buildSlidersUI() {
   el.articulatorSliders.innerHTML = '';
   for (const spec of PARAM_SPECS) {
@@ -156,7 +179,7 @@ function buildSlidersUI() {
       state.activePresetId = '';
       state.activeSlot = null;
       syncSliderInputsFromState();
-      recomputeAndRender({ immediateAudio: true });
+      recomputeAndRender({ immediateAudio: true, trackContinuity: true });
     });
 
     const valSpan = document.createElement('span');
@@ -178,10 +201,10 @@ function buildSlidersUI() {
       state.activePresetId = '';
       state.activeSlot = null;
       valSpan.textContent = formatSigned(state.params[spec.key]);
-      recomputeAndRender({ deferSensitivity: true });
+      recomputeAndRender({ deferSensitivity: true, trackContinuity: true });
     });
     input.addEventListener('change', () => {
-      recomputeAndRender({ immediateAudio: true });
+      recomputeAndRender({ immediateAudio: true, trackContinuity: true });
     });
 
     const ends = document.createElement('div');
@@ -292,7 +315,7 @@ function applyVowelPreset(vowelId) {
   syncSliderInputsFromState();
   updateSelectedVowelNote(v);
   updatePresetChipHighlights();
-  recomputeAndRender({ immediateAudio: true });
+  recomputeAndRender({ immediateAudio: true, trackContinuity: false });
 }
 
 function updateSelectedVowelNote(v) {
@@ -345,18 +368,21 @@ function evaluateSnapshot(slot) {
     radiationModel: state.radiationModel,
     fMin: 0,
     fMax: 5000,
-    df: 10,
+    df: SPECTRUM_DF,
   });
-  const formants = extractFormants(tf.freqs, tf.huMag, { maxFormants: 4 });
+  const formants = extractFormants(tf.freqs, tf.huMag, {
+    maxFormants: 4,
+    voiceType: slot.voiceType,
+  });
   return {
     tract,
     tf,
     formants,
-    f1f2: formants.length >= 2 ? { f1: formants[0].freq, f2: formants[1].freq } : null,
+    f1f2: formants[0] && formants[1] ? { f1: formants[0].freq, f2: formants[1].freq } : null,
   };
 }
 
-function recomputeAndRender({ deferSensitivity = false, immediateAudio = false } = {}) {
+function recomputeAndRender({ deferSensitivity = false, immediateAudio = false, trackContinuity = false } = {}) {
   const tract = computeVocalTract(state.params, state.voiceType);
   const tf = computeTransferFunction(tract.sections, {
     includeLosses: true,
@@ -364,9 +390,14 @@ function recomputeAndRender({ deferSensitivity = false, immediateAudio = false }
     radiationModel: state.radiationModel,
     fMin: 0,
     fMax: 5000,
-    df: 10,
+    df: SPECTRUM_DF,
   });
-  const formants = extractFormants(tf.freqs, tf.huMag, { maxFormants: 4 });
+  const prevFormants = trackContinuity ? state.formants : null;
+  const formants = extractFormants(tf.freqs, tf.huMag, {
+    maxFormants: 4,
+    voiceType: state.voiceType,
+    prevFormants,
+  });
 
   state.tract = tract;
   state.tf = tf;
@@ -434,6 +465,7 @@ function runSensitivityAndCoaching() {
     updateCoachingUI();
     return;
   }
+  // 基準値（recomputeAndRender）と摂動値で周波数刻み df を揃える
   state.sensitivities = computeFormantSensitivities(
     state.params,
     state.voiceType,
@@ -441,7 +473,8 @@ function runSensitivityAndCoaching() {
     {
       includeRadiation: state.includeRadiation,
       radiationModel: state.radiationModel,
-      df: 15,
+      df: SPECTRUM_DF,
+      baseDf: SPECTRUM_DF,
     }
   );
   updateCoachingUI();
@@ -521,6 +554,8 @@ function renderChartOnly(preSnapA = undefined, preSnapB = undefined) {
 
   state.chartHitTargets = renderVowelChart(el.vowelChartCanvas, {
     vowels: getVowelsByGroup(state.chartGroup),
+    cardinalVowels: CARDINAL_VOWELS,
+    showCardinal: state.showCardinal,
     voiceType: state.voiceType,
     axisScale: state.axisScale,
     currentF1: curF1,
@@ -536,18 +571,35 @@ function renderChartOnly(preSnapA = undefined, preSnapB = undefined) {
 
 // --- A/B 比較 ---
 function captureCurrentSlot() {
-  const nearest = (state.formants[0] && state.formants[1])
-    ? findNearestVowel(state.formants[0].freq, state.formants[1].freq, state.voiceType, 'all')
+  const params = sanitizeParams(state.params);
+  let f1 = state.formants[0] ? state.formants[0].freq : null;
+  let f2 = state.formants[1] ? state.formants[1].freq : null;
+
+  // 万一キャッシュ未計算のタイミングで保存されても即座に F1/F2 を算出
+  if (!Number.isFinite(f1) || !Number.isFinite(f2)) {
+    const snap = evaluateSnapshot({ params, voiceType: state.voiceType });
+    if (snap && snap.f1f2) {
+      f1 = snap.f1f2.f1;
+      f2 = snap.f1f2.f2;
+    }
+  }
+
+  const nearest = (Number.isFinite(f1) && Number.isFinite(f2))
+    ? findNearestVowel(f1, f2, state.voiceType, 'all')
     : null;
+  const vLabel = VOICE_TYPES[state.voiceType].label;
+  const sym = nearest ? `${nearest.vowel.symbol} ` : '';
+  const summary = (Number.isFinite(f1) && Number.isFinite(f2))
+    ? `保存済: ${vLabel} ${sym}${Math.round(f1)}/${Math.round(f2)}Hz`
+    : `保存済 (${vLabel})`;
+
   return {
-    params: sanitizeParams(state.params),
+    params,
     voiceType: state.voiceType,
     f0: state.f0,
     openQuotient: state.openQuotient,
     spectralTilt: state.spectralTilt,
-    summary: state.formants[0] && state.formants[1]
-      ? `${nearest ? nearest.vowel.symbol : ''} ${Math.round(state.formants[0].freq)}/${Math.round(state.formants[1].freq)}Hz`
-      : '保存済',
+    summary,
   };
 }
 
@@ -572,7 +624,7 @@ function loadSlot(which) {
   updateF0Display();
   syncSliderInputsFromState();
   updatePresetChipHighlights();
-  recomputeAndRender({ immediateAudio: true });
+  recomputeAndRender({ immediateAudio: true, trackContinuity: false });
 }
 
 function updateABButtons() {
@@ -587,7 +639,12 @@ function updateABButtons() {
   el.loadBBtn.classList.toggle('active-slot', state.activeSlot === 'B');
 
   el.statusAText.textContent = hasA ? state.slotA.summary : '未保存';
+  el.statusAText.classList.toggle('is-saved', hasA);
+  el.statusAText.classList.toggle('is-saved-a', hasA);
+
   el.statusBText.textContent = hasB ? state.slotB.summary : '未保存';
+  el.statusBText.classList.toggle('is-saved', hasB);
+  el.statusBText.classList.toggle('is-saved-b', hasB);
 }
 
 function setVoiceType(voiceType, keepPreset = true) {
@@ -604,7 +661,7 @@ function setVoiceType(voiceType, keepPreset = true) {
     syncSliderInputsFromState();
     updateSelectedVowelNote(getVowelById(state.activePresetId));
   }
-  recomputeAndRender({ immediateAudio: true });
+  recomputeAndRender({ immediateAudio: true, trackContinuity: false });
 }
 
 function renderSourcesDialogContent() {
@@ -628,16 +685,42 @@ function renderSourcesDialogContent() {
     <ul>
       <li><strong>断面積変換 (A = α·d^β)</strong>: Heinz, J. M. &amp; Stevens, K. N. (1965). On the relations between lateral cineradiographs, area functions, and acoustic spectra of speech. <em>Proc. 5th ICA</em>, A44.</li>
       <li><strong>損失付き伝送行列（粘性・熱伝導・軟組織壁）</strong>: Flanagan, J. L. (1972) <em>Speech Analysis, Synthesis and Perception</em>; Sondhi, M. M. (1974) <em>JASA</em> 55(5), 1070–1075; Ishizaka, K., French, J. C. &amp; Flanagan, J. L. (1975) <em>JASA</em> 57(3), 705–713; Sondhi, M. M. &amp; Schroeter, J. (1987) <em>IEEE Trans. ASSP</em> 35(7), 955–967.</li>
-      <li><strong>口唇放射インピーダンス</strong>: 無限バッフル内円形ピストンの厳密式（Bessel J1 / Struve H1; Morse &amp; Ingard 1968; Kinsler et al.）および球バッフル並列 R-L 近似（Flanagan 1972; Chalker &amp; Mackerras 1985）。</li>
+      <li><strong>口唇放射インピーダンス</strong>: 無限バッフル内円形ピストンの厳密式（Bessel J1 / Struve H1; Morse &amp; Ingard 1968; Kinsler et al.）および球バッフル並列 R-L 近似（R = ρc/A, 端補正 0.72a; Flanagan 1972; Chalker &amp; Mackerras 1985）。</li>
       <li><strong>声門音源（多項式パルス）</strong>: Rosenberg, A. E. (1971). Effect of glottal pulse shape on the quality of natural vowels. <em>JASA</em> 49(2B), 583–590.</li>
       <li><strong>Bark 尺度</strong>: Traunmüller, H. (1990). Analytical expressions for the tonotopic sensory scale. <em>JASA</em> 88(1), 97–100.</li>
       <li><strong>歌唱フォルマント（喉頭管狭め）</strong>: Sundberg, J. (1974). Articulatory interpretation of the "singing formant". <em>JASA</em> 55(4), 838–844.</li>
     </ul>
     <h3>母音フォルマント基準データの出典</h3>
     <ul>${sourceItems}</ul>
-    <h3>公表基準値を確認できなかった項目（捏造せず未収録）</h3>
+    <h3>公表基準値を確認できなかった項目（未収録）</h3>
     <ul>${missingItems || '<li>なし</li>'}</ul>
   `;
+}
+
+async function togglePlayback() {
+  if (synth.isPlaying) {
+    synth.stop();
+    syncPlayButtons(false);
+    return;
+  }
+  try {
+    synth.setVolume(state.volume);
+    synth.setVibrato({
+      enabled: state.vibratoEnabled,
+      rateHz: state.vibratoRateHz,
+      depthCents: state.vibratoDepthCents,
+    });
+    await synth.start({
+      sections: state.tract.sections,
+      f0: state.f0,
+      openQuotient: state.openQuotient,
+      spectralTilt: state.spectralTilt,
+      radiationModel: state.radiationModel,
+    });
+    syncPlayButtons(true);
+  } catch (err) {
+    alert(err && err.message ? err.message : '音声再生の開始に失敗しました。');
+  }
 }
 
 function bindEvents() {
@@ -651,37 +734,10 @@ function bindEvents() {
   });
 
   // 再生 / 停止（明示的操作でのみ AudioContext を起動）
-  el.playBtn.addEventListener('click', async () => {
-    if (synth.isPlaying) {
-      synth.stop();
-      el.playBtn.classList.remove('playing');
-      el.playBtn.setAttribute('aria-pressed', 'false');
-      el.playBtnIcon.textContent = '▶';
-      el.playBtnText.textContent = '再生';
-    } else {
-      try {
-        synth.setVolume(state.volume);
-        synth.setVibrato({
-          enabled: state.vibratoEnabled,
-          rateHz: state.vibratoRateHz,
-          depthCents: state.vibratoDepthCents,
-        });
-        await synth.start({
-          sections: state.tract.sections,
-          f0: state.f0,
-          openQuotient: state.openQuotient,
-          spectralTilt: state.spectralTilt,
-          radiationModel: state.radiationModel,
-        });
-        el.playBtn.classList.add('playing');
-        el.playBtn.setAttribute('aria-pressed', 'true');
-        el.playBtnIcon.textContent = '■';
-        el.playBtnText.textContent = '停止';
-      } catch (err) {
-        alert(err && err.message ? err.message : '音声再生の開始に失敗しました。');
-      }
-    }
-  });
+  el.playBtn.addEventListener('click', togglePlayback);
+  if (el.mobilePlayBtn) {
+    el.mobilePlayBtn.addEventListener('click', togglePlayback);
+  }
 
   // テーマ切替
   el.themeBtn.addEventListener('click', () => {
@@ -719,6 +775,9 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.tab;
       el.vizGrid.dataset.activeTab = tab;
+      if (el.vizStickyWrap) {
+        el.vizStickyWrap.dataset.activeTab = tab;
+      }
       document.querySelectorAll('.tab-btn').forEach((b) => {
         const active = b === btn;
         b.classList.toggle('active', active);
@@ -751,6 +810,12 @@ function bindEvents() {
     state.showSensitivities = el.showSensChk.checked;
     recomputeAndRender();
   });
+  if (el.showCardinalChk) {
+    el.showCardinalChk.addEventListener('change', () => {
+      state.showCardinal = el.showCardinalChk.checked;
+      renderChartOnly();
+    });
+  }
   el.targetVowelSel.addEventListener('change', () => {
     state.targetVowelId = el.targetVowelSel.value;
     updatePresetChipHighlights();
@@ -821,7 +886,7 @@ function bindEvents() {
     syncSliderInputsFromState();
     updatePresetChipHighlights();
     el.selectedVowelNote.textContent = '中立形状（全パラメータ 0）';
-    recomputeAndRender({ immediateAudio: true });
+    recomputeAndRender({ immediateAudio: true, trackContinuity: false });
   });
 
   // 音源スライダー
@@ -907,6 +972,11 @@ async function init() {
   buildTargetSelect();
   bindEvents();
 
+  // presets.json 読込前でも即座に初期描画・A/B保存が可能な状態にする
+  state.targetVowelId = 'ipa_aa';
+  el.targetVowelSel.value = 'ipa_aa';
+  applyVowelPreset('ja_a');
+
   state.presets = await loadPresets('./js/presets.json');
   const isProvisional = Boolean(state.presets && state.presets.meta && state.presets.meta.provisional);
   el.presetStatusBadge.textContent = isProvisional ? '仮プリセット' : '最適化済';
@@ -914,10 +984,9 @@ async function init() {
     ? 'tools/make-presets.mjs を実行すると公表フォルマント基準値へ最適化したプリセットを生成できます'
     : '公表フォルマント基準値へ最適化したプリセットを読み込みました';
 
-  // 初期母音: 日本語「あ」を読み込み、目標母音を [ɑ] に設定して初回から機能を分かりやすく表示
-  state.targetVowelId = 'ipa_aa';
-  el.targetVowelSel.value = 'ipa_aa';
-  applyVowelPreset('ja_a');
+  if (state.activePresetId) {
+    applyVowelPreset(state.activePresetId);
+  }
 }
 
 init();

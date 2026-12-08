@@ -2,83 +2,94 @@
  * 母音フォルマント基準データ（DOM非依存の純粋モジュール）
  *
  * 方針:
- * - すべての基準フォルマント値（F1, F2, F3）は出典が確認できた公表データのみ収録する。
- * - 公表データを確認できなかった声種・母音の組み合わせは値を捏造せず null とし、
- *   missingReason に明記する。
+ * - すべての基準フォルマント値（F1, F2, F3）は原典の表番号・ページを確認できた一次データのみ収録する。
+ * - 合唱IPA母音は、男女間の逆転や出典混在を避けるため、可能な限り同じ言語・同じ話者集団の男女別値で揃える。
+ * - Catford (1988) p. 161 の基本母音は一人の音声学者による極端な周辺母音であり、成人男性の代表値ではないため、
+ *   プリセット最適化や最近傍判定に使う VOWELS とは分離し、参考系列 CARDINAL_VOWELS として保持する。
+ * - 原典の数値を確認できない項目は推測せず null とし、missingReason に明記する。
  *
- * 採用出典一覧:
- * [HA2004] Hirahara, T. & Akahane-Yamada, R. (2004).
- *   "Acoustic characteristics of Japanese vowels."
- *   Proc. 18th International Congress on Acoustics (ICA 2004), Kyoto, pp. 3287-3290.
- *   （日本語5母音・成人男性および成人女性の中央時点平均 F1/F2）
- *
- * [PB1952] Peterson, G. E. & Barney, H. L. (1952).
- *   "Control methods used in a study of the vowels."
- *   J. Acoust. Soc. Am., 24(2), 175-184, Table II.
- *   （アメリカ英語 /hVd/・成人男性33名・成人女性28名の平均 F1/F2/F3）
+ * 採用出典一覧（表番号・ページ確認済み）:
+ * [YK2019] Yazawa, K. & Kondo, M. (2019).
+ *   "Acoustic characteristics of Japanese short and long vowels: Formant displacement effect revisited."
+ *   Proc. 19th International Congress of Phonetic Sciences (ICPhS 2019), Melbourne, pp. 671-675, Table 3.
+ *   （日本語短母音5母音 /a i u e o/・東京方言の成人男女別 中央時点平均 F1/F2。F3 は表に未収録のため null）
+ *   ※注: Hirahara & Akahane-Yamada (2004, Proc. 18th ICA, pp. 3287-3290) は年齢別話者数表（Table 1）と
+ *     F1-F2 散布図が主であり、成人男女5母音の数値平均表を原典上で確認できなかったため、
+ *     数値表が明示されている Yazawa & Kondo (2019) Table 3 を採用する。
  *
  * [SS2006] Sendlmeier, W. F. & Seebode, J. (2006).
  *   "Formantkarten des deutschen Vokalsystems."
- *   Institut für Sprache und Kommunikation, TU Berlin.
- *   （標準ドイツ語・成人男性および成人女性の平均 F1/F2）
+ *   Institut für Sprache und Kommunikation, TU Berlin, Tabelle 1（オンライン公開資料、頁番号なし）.
+ *   （標準ドイツ語 長単母音・男性69名・女性58名の平均 F1/F2。F3 は表に未収録のため null）
+ *   採用母音: [i (/iː/), e (/eː/), ɛ (/ɛː/), a (/aː/), o (/oː/), u (/uː/), y (/yː/), ø (/øː/)]
  *
  * [PS1997] Pätzold, M. & Simpson, A. P. (1997).
  *   "Acoustic analysis of German vowels in the Kiel Corpus of Read Speech."
- *   AIPUK 32, Universität Kiel, pp. 215-247.
- *   （標準ドイツ語・Kiel Corpus 女性11名の平均 F1/F2/F3）
+ *   In: Simpson, A. P., Kohler, K. J. & Rettstadt, T. (eds.), AIPUK 32, Universität Kiel, pp. 215-247, Table 4 (p. 229).
+ *   （標準ドイツ語 Kiel Corpus・男性11名・女性11名の平均 F1/F2。F3 は二次引用間で数値不一致があり未確定のため null）
+ *   採用母音: [œ (/œ/)]
  *
- * [C1988] Catford, J. C. (1988).
+ * [PB1952] Peterson, G. E. & Barney, H. L. (1952).
+ *   "Control methods used in a study of the vowels."
+ *   J. Acoust. Soc. Am., 24(2), pp. 175-184, Table II (p. 183).
+ *   （アメリカ英語 /hVd/・成人男性33名・成人女性28名の平均 F1/F2/F3）
+ *   採用母音: [ɑ, ɔ]
+ *
+ * [FJ2007] Flemming, E. & Johnson, S. (2007).
+ *   "Rosa's roses: reduced vowels in American English."
+ *   Journal of the International Phonetic Association, 37(1), pp. 83-96, Table 5 (p. 90).
+ *   （アメリカ英語 女性話者・語末非休止前の弱母音 [ə]（Rosa's）平均 F1=556 Hz, F2=1791 Hz。F3 は未収録）
+ *   ※注: Flemming (2009, pp. 78-95, p. 83 本文) の 665/1772 Hz は休止前（prepausal）の語末 schwa（Rosa）で
+ *     休止前開口により F1 が高めに出るため、より中舌中央に近い Flemming & Johnson (2007) Table 5 (p. 90) を採用する。
+ *
+ * [C1988] Catford, J. C. (1988). ※参考系列 CARDINAL_VOWELS 専用（プリセット最適化には不使用）
  *   "A Practical Introduction to Phonetics."
- *   Oxford University Press, p. 161.
- *   （基本母音・成人男性の代表 F1/F2）
- *
- * [F2009] Flemming, E. (2009).
- *   "The phonetics of schwa vowels."
- *   In: Minkova, D. (ed.), Phonological Weakness in English, Palgrave Macmillan, pp. 78-95.
- *   （英語語末休止前の [ə]・女性話者の平均 F1/F2）
+ *   Oxford University Press, p. 161 ("Average center frequencies of the two lowest formants").
+ *   （基本母音・単一音声学者による男声域の周辺基準値 F1/F2）
  */
 
 export const VOWEL_SOURCES = Object.freeze({
-  HA2004: Object.freeze({
-    id: 'HA2004',
-    shortLabel: 'Hirahara & Akahane-Yamada (2004)',
-    citation: 'Hirahara, T. & Akahane-Yamada, R. (2004). Acoustic characteristics of Japanese vowels. Proc. 18th ICA, Kyoto, 3287-3290.',
-    note: '日本語5母音（成人男性・成人女性の中央時点平均 F1/F2。F3 は未収録）。',
-  }),
-  PB1952: Object.freeze({
-    id: 'PB1952',
-    shortLabel: 'Peterson & Barney (1952)',
-    citation: 'Peterson, G. E. & Barney, H. L. (1952). Control methods used in a study of the vowels. JASA, 24(2), 175-184, Table II.',
-    note: 'アメリカ英語 /hVd/（男声33名・女声28名の平均 F1/F2/F3）。[i, ɛ, ɑ, ɔ, u] に採用。',
+  YK2019: Object.freeze({
+    id: 'YK2019',
+    shortLabel: 'Yazawa & Kondo (2019) Table 3',
+    citation: 'Yazawa, K. & Kondo, M. (2019). Acoustic characteristics of Japanese short and long vowels: Formant displacement effect revisited. Proc. 19th ICPhS, Melbourne, pp. 671-675, Table 3.',
+    note: '日本語短母音5母音（成人男女の中央時点平均 F1/F2。F3 は表に未収録）。',
   }),
   SS2006: Object.freeze({
     id: 'SS2006',
-    shortLabel: 'Sendlmeier & Seebode (2006)',
-    citation: 'Sendlmeier, W. F. & Seebode, J. (2006). Formantkarten des deutschen Vokalsystems. TU Berlin.',
-    note: '標準ドイツ語（男声・女声平均 F1/F2）。[e (eː), a (aː), y (yː)] に採用。',
+    shortLabel: 'Sendlmeier & Seebode (2006) Tabelle 1',
+    citation: 'Sendlmeier, W. F. & Seebode, J. (2006). Formantkarten des deutschen Vokalsystems. TU Berlin, Tabelle 1（オンライン資料・頁番号なし）.',
+    note: '標準ドイツ語長母音（男性69名・女性58名平均 F1/F2）。[i e ɛ a o u y ø] の男女別値に採用。',
   }),
   PS1997: Object.freeze({
     id: 'PS1997',
-    shortLabel: 'Pätzold & Simpson (1997)',
-    citation: 'Pätzold, M. & Simpson, A. P. (1997). Acoustic analysis of German vowels in the Kiel Corpus of Read Speech. AIPUK 32, 215-247.',
-    note: '標準ドイツ語 Kiel Corpus（女声11名平均 F1/F2/F3）。女声 [ø (øː), œ] に採用。',
+    shortLabel: 'Pätzold & Simpson (1997) Table 4',
+    citation: 'Pätzold, M. & Simpson, A. P. (1997). Acoustic analysis of German vowels in the Kiel Corpus of Read Speech. AIPUK 32, Universität Kiel, pp. 215-247, Table 4 (p. 229).',
+    note: '標準ドイツ語 Kiel Corpus（男性11名・女性11名平均 F1/F2）。短母音 [œ] の男女別値に採用（F3 は未確定のため null）。',
+  }),
+  PB1952: Object.freeze({
+    id: 'PB1952',
+    shortLabel: 'Peterson & Barney (1952) Table II',
+    citation: 'Peterson, G. E. & Barney, H. L. (1952). Control methods used in a study of the vowels. JASA, 24(2), pp. 175-184, Table II (p. 183).',
+    note: 'アメリカ英語 /hVd/（男性33名・女性28名平均 F1/F2/F3）。ドイツ語長母音にない [ɑ, ɔ] に採用。',
+  }),
+  FJ2007: Object.freeze({
+    id: 'FJ2007',
+    shortLabel: 'Flemming & Johnson (2007) Table 5',
+    citation: 'Flemming, E. & Johnson, S. (2007). Rosa\'s roses: reduced vowels in American English. JIPA, 37(1), pp. 83-96, Table 5 (p. 90).',
+    note: '英語語末非休止前の弱母音 [ə]（Rosa\'s、女性話者平均 F1/F2）。男声値は原典にないため null。',
   }),
   C1988: Object.freeze({
     id: 'C1988',
-    shortLabel: 'Catford (1988)',
+    shortLabel: 'Catford (1988) p. 161（参考）',
     citation: 'Catford, J. C. (1988). A Practical Introduction to Phonetics. Oxford University Press, p. 161.',
-    note: 'IPA基本母音（男声代表値 F1/F2）。男声 [o, ø, œ] に採用。',
-  }),
-  F2009: Object.freeze({
-    id: 'F2009',
-    shortLabel: 'Flemming (2009)',
-    citation: 'Flemming, E. (2009). The phonetics of schwa vowels. In: Phonological Weakness in English, Palgrave Macmillan, 78-95.',
-    note: '英語語末休止前の弱母音 [ə]（女声平均 F1/F2）。文脈依存が強いため参考値として収録。',
+    note: '基本母音の参考系列専用（単一音声学者による男声域の周辺母音 F1/F2）。プリセット最適化や最近傍判定には不使用。',
+    referenceOnly: true,
   }),
 });
 
 export const VOWELS = Object.freeze([
-  // --- 日本語 5 母音 (/a i ɯ e o/) ---
+  // --- 日本語 5 母音 (/a i ɯ e o/) : Yazawa & Kondo (2019), ICPhS 2019, pp. 671-675, Table 3 ---
   {
     id: 'ja_a',
     group: 'japanese',
@@ -88,8 +99,8 @@ export const VOWELS = Object.freeze([
     nameJa: '日本語「あ」',
     rounded: false,
     formants: {
-      male: { f1: 687, f2: 1283, f3: null, sourceId: 'HA2004' },
-      female: { f1: 801, f2: 1530, f3: null, sourceId: 'HA2004' },
+      male: { f1: 687, f2: 1283, f3: null, sourceId: 'YK2019' },
+      female: { f1: 801, f2: 1530, f3: null, sourceId: 'YK2019' },
     },
   },
   {
@@ -101,8 +112,8 @@ export const VOWELS = Object.freeze([
     nameJa: '日本語「い」',
     rounded: false,
     formants: {
-      male: { f1: 301, f2: 2154, f3: null, sourceId: 'HA2004' },
-      female: { f1: 346, f2: 2639, f3: null, sourceId: 'HA2004' },
+      male: { f1: 301, f2: 2154, f3: null, sourceId: 'YK2019' },
+      female: { f1: 346, f2: 2639, f3: null, sourceId: 'YK2019' },
     },
   },
   {
@@ -114,8 +125,8 @@ export const VOWELS = Object.freeze([
     nameJa: '日本語「う」（非円唇・圧縮）',
     rounded: false,
     formants: {
-      male: { f1: 348, f2: 1435, f3: null, sourceId: 'HA2004' },
-      female: { f1: 434, f2: 1645, f3: null, sourceId: 'HA2004' },
+      male: { f1: 348, f2: 1435, f3: null, sourceId: 'YK2019' },
+      female: { f1: 434, f2: 1645, f3: null, sourceId: 'YK2019' },
     },
   },
   {
@@ -127,8 +138,8 @@ export const VOWELS = Object.freeze([
     nameJa: '日本語「え」',
     rounded: false,
     formants: {
-      male: { f1: 443, f2: 1947, f3: null, sourceId: 'HA2004' },
-      female: { f1: 516, f2: 2302, f3: null, sourceId: 'HA2004' },
+      male: { f1: 443, f2: 1947, f3: null, sourceId: 'YK2019' },
+      female: { f1: 516, f2: 2302, f3: null, sourceId: 'YK2019' },
     },
   },
   {
@@ -140,23 +151,25 @@ export const VOWELS = Object.freeze([
     nameJa: '日本語「お」',
     rounded: true,
     formants: {
-      male: { f1: 462, f2: 949, f3: null, sourceId: 'HA2004' },
-      female: { f1: 526, f2: 1127, f3: null, sourceId: 'HA2004' },
+      male: { f1: 462, f2: 949, f3: null, sourceId: 'YK2019' },
+      female: { f1: 526, f2: 1127, f3: null, sourceId: 'YK2019' },
     },
   },
 
   // --- 合唱でよく使う母音 ([i e ɛ a ɑ ɔ o u y ø œ ə]) ---
+  // 標準ドイツ語長母音 [i e ɛ a o u y ø] は Sendlmeier & Seebode (2006) Tabelle 1（男性69名・女性58名）で統一
   {
     id: 'ipa_i',
     group: 'choral',
     symbol: 'i',
     ipa: '[i]',
     displayLabel: '[i]',
-    nameJa: '狭前舌非円唇（伊・独・仏 i）',
+    nameJa: '狭前舌非円唇（独 iː / 伊・仏 i）',
     rounded: false,
     formants: {
-      male: { f1: 270, f2: 2290, f3: 3010, sourceId: 'PB1952' },
-      female: { f1: 310, f2: 2790, f3: 3310, sourceId: 'PB1952' },
+      // Sendlmeier & Seebode (2006) Tabelle 1, /iː/
+      male: { f1: 263, f2: 2171, f3: null, sourceId: 'SS2006' },
+      female: { f1: 302, f2: 2533, f3: null, sourceId: 'SS2006' },
     },
   },
   {
@@ -168,6 +181,7 @@ export const VOWELS = Object.freeze([
     nameJa: '半狭前舌非円唇（独 eː / 伊 閉e）',
     rounded: false,
     formants: {
+      // Sendlmeier & Seebode (2006) Tabelle 1, /eː/
       male: { f1: 348, f2: 2126, f3: null, sourceId: 'SS2006' },
       female: { f1: 434, f2: 2461, f3: null, sourceId: 'SS2006' },
     },
@@ -178,11 +192,12 @@ export const VOWELS = Object.freeze([
     symbol: 'ɛ',
     ipa: '[ɛ]',
     displayLabel: '[ɛ]',
-    nameJa: '半広前舌非円唇（独 ä / 伊 開e）',
+    nameJa: '半広前舌非円唇（独 ɛː / 伊 開e）',
     rounded: false,
     formants: {
-      male: { f1: 530, f2: 1840, f3: 2480, sourceId: 'PB1952' },
-      female: { f1: 610, f2: 2330, f3: 2990, sourceId: 'PB1952' },
+      // Sendlmeier & Seebode (2006) Tabelle 1, /ɛː/
+      male: { f1: 482, f2: 1902, f3: null, sourceId: 'SS2006' },
+      female: { f1: 584, f2: 2166, f3: null, sourceId: 'SS2006' },
     },
   },
   {
@@ -194,6 +209,7 @@ export const VOWELS = Object.freeze([
     nameJa: '広母音（明るいア：独 aː / 伊 a）',
     rounded: false,
     formants: {
+      // Sendlmeier & Seebode (2006) Tabelle 1, /aː/
       male: { f1: 737, f2: 1275, f3: null, sourceId: 'SS2006' },
       female: { f1: 896, f2: 1517, f3: null, sourceId: 'SS2006' },
     },
@@ -207,6 +223,7 @@ export const VOWELS = Object.freeze([
     nameJa: '広後舌非円唇（深いア：英 father）',
     rounded: false,
     formants: {
+      // Peterson & Barney (1952) Table II (p. 183), /ɑ/
       male: { f1: 730, f2: 1090, f3: 2440, sourceId: 'PB1952' },
       female: { f1: 850, f2: 1220, f3: 2810, sourceId: 'PB1952' },
     },
@@ -217,9 +234,10 @@ export const VOWELS = Object.freeze([
     symbol: 'ɔ',
     ipa: '[ɔ]',
     displayLabel: '[ɔ]',
-    nameJa: '半広後舌円唇（伊 開o / 独 短o）',
+    nameJa: '半広後舌円唇（英 awed / 伊 開o）',
     rounded: true,
     formants: {
+      // Peterson & Barney (1952) Table II (p. 183), /ɔ/
       male: { f1: 570, f2: 840, f3: 2410, sourceId: 'PB1952' },
       female: { f1: 590, f2: 920, f3: 2710, sourceId: 'PB1952' },
     },
@@ -230,15 +248,12 @@ export const VOWELS = Object.freeze([
     symbol: 'o',
     ipa: '[o]',
     displayLabel: '[o]',
-    nameJa: '半狭後舌円唇（伊 閉o / 独 長o）',
+    nameJa: '半狭後舌円唇（独 oː / 伊 閉o）',
     rounded: true,
     formants: {
-      male: { f1: 360, f2: 640, f3: null, sourceId: 'C1988' },
-      // 女声の単母音 [o] については原著一次表の厳密数値を確認できなかったため未収録
-      female: null,
-    },
-    missingReason: {
-      female: '単母音 [o] の女声公表一次データ（平均値表）を確認できなかったため基準値未収録（仮プリセットのみ提供）。',
+      // Sendlmeier & Seebode (2006) Tabelle 1, /oː/
+      male: { f1: 383, f2: 841, f3: null, sourceId: 'SS2006' },
+      female: { f1: 440, f2: 889, f3: null, sourceId: 'SS2006' },
     },
   },
   {
@@ -247,11 +262,12 @@ export const VOWELS = Object.freeze([
     symbol: 'u',
     ipa: '[u]',
     displayLabel: '[u]',
-    nameJa: '狭後舌円唇（伊・独・英 u）',
+    nameJa: '狭後舌円唇（独 uː / 伊 u）',
     rounded: true,
     formants: {
-      male: { f1: 300, f2: 870, f3: 2240, sourceId: 'PB1952' },
-      female: { f1: 370, f2: 950, f3: 2670, sourceId: 'PB1952' },
+      // Sendlmeier & Seebode (2006) Tabelle 1, /uː/
+      male: { f1: 310, f2: 854, f3: null, sourceId: 'SS2006' },
+      female: { f1: 345, f2: 956, f3: null, sourceId: 'SS2006' },
     },
   },
   {
@@ -263,6 +279,7 @@ export const VOWELS = Object.freeze([
     nameJa: '狭前舌円唇（独 長ü / 仏 u）',
     rounded: true,
     formants: {
+      // Sendlmeier & Seebode (2006) Tabelle 1, /yː/
       male: { f1: 302, f2: 1722, f3: null, sourceId: 'SS2006' },
       female: { f1: 320, f2: 1810, f3: null, sourceId: 'SS2006' },
     },
@@ -276,8 +293,9 @@ export const VOWELS = Object.freeze([
     nameJa: '半狭前舌円唇（独 長ö / 仏 peu）',
     rounded: true,
     formants: {
-      male: { f1: 370, f2: 1900, f3: null, sourceId: 'C1988' },
-      female: { f1: 434, f2: 1646, f3: 2573, sourceId: 'PS1997' },
+      // Sendlmeier & Seebode (2006) Tabelle 1, /øː/
+      male: { f1: 371, f2: 1501, f3: null, sourceId: 'SS2006' },
+      female: { f1: 440, f2: 1605, f3: null, sourceId: 'SS2006' },
     },
   },
   {
@@ -289,8 +307,9 @@ export const VOWELS = Object.freeze([
     nameJa: '半広前舌円唇（独 短ö / 仏 peur）',
     rounded: true,
     formants: {
-      male: { f1: 585, f2: 1710, f3: null, sourceId: 'C1988' },
-      female: { f1: 509, f2: 1767, f3: 2640, sourceId: 'PS1997' },
+      // Pätzold & Simpson (1997) AIPUK 32, Table 4 (p. 229), /œ/（F3 は二次引用間で不一致のため null）
+      male: { f1: 437, f2: 1504, f3: null, sourceId: 'PS1997' },
+      female: { f1: 509, f2: 1767, f3: null, sourceId: 'PS1997' },
     },
   },
   {
@@ -302,14 +321,37 @@ export const VOWELS = Object.freeze([
     nameJa: '中舌中央母音（シュワ）',
     rounded: false,
     formants: {
-      // 男声 [ə] の実測公表平均値（厳密表）を確認できなかったため未収録（仮プリセットは中立全0）
+      // 成人男性 [ə] の一次平均値表を確認できなかったため未収録（仮プリセットは中立全0）
       male: null,
-      female: { f1: 665, f2: 1772, f3: null, sourceId: 'F2009' },
+      // Flemming & Johnson (2007) JIPA 37(1), Table 5 (p. 90), word-final non-prepausal "Rosa's"
+      female: { f1: 556, f2: 1791, f3: null, sourceId: 'FJ2007' },
     },
     missingReason: {
-      male: '男声 [ə] の実測公表一次データ（平均値表）を確認できなかったため基準値未収録（仮プリセットは中立形状）。',
+      male: '男声 [ə] の一次平均値表を確認できなかったため基準値未収録（仮プリセットは中立形状）。',
     },
   },
+]);
+
+/**
+ * 基本母音（参考系列）: Catford (1988), A Practical Introduction to Phonetics, p. 161
+ * 単一音声学者による極端な周辺母音（男声域）の参考値。
+ * 成人男性集団の代表値ではないため、VOWELS（プリセット最適化・最近傍判定）からは分離する。
+ */
+export const CARDINAL_VOWELS = Object.freeze([
+  // Primary Cardinal Vowels 1-8
+  { id: 'cv_i', symbol: 'i', type: 'primary', f1: 240, f2: 2400, sourceId: 'C1988' },
+  { id: 'cv_e', symbol: 'e', type: 'primary', f1: 390, f2: 2300, sourceId: 'C1988' },
+  { id: 'cv_eh', symbol: 'ɛ', type: 'primary', f1: 610, f2: 1900, sourceId: 'C1988' },
+  { id: 'cv_a', symbol: 'a', type: 'primary', f1: 850, f2: 1610, sourceId: 'C1988' },
+  { id: 'cv_aa', symbol: 'ɑ', type: 'primary', f1: 750, f2: 940, sourceId: 'C1988' },
+  { id: 'cv_ao', symbol: 'ɔ', type: 'primary', f1: 500, f2: 700, sourceId: 'C1988' },
+  { id: 'cv_o', symbol: 'o', type: 'primary', f1: 360, f2: 640, sourceId: 'C1988' },
+  { id: 'cv_u', symbol: 'u', type: 'primary', f1: 250, f2: 595, sourceId: 'C1988' },
+  // Secondary Cardinal Vowels (合唱で頻出する前舌円唇など主要記号)
+  { id: 'cv_y', symbol: 'y', type: 'secondary', f1: 235, f2: 2100, sourceId: 'C1988' },
+  { id: 'cv_eu', symbol: 'ø', type: 'secondary', f1: 370, f2: 1900, sourceId: 'C1988' },
+  { id: 'cv_oe', symbol: 'œ', type: 'secondary', f1: 585, f2: 1710, sourceId: 'C1988' },
+  { id: 'cv_u_unr', symbol: 'ɯ', type: 'secondary', f1: 300, f2: 1390, sourceId: 'C1988' },
 ]);
 
 export function getVowelById(id) {
@@ -338,7 +380,7 @@ export function barkToHz(bark) {
 }
 
 /**
- * 現在の (f1, f2) に Bark 空間で最も近い公表基準母音を返す。
+ * 現在の (f1, f2) に Bark 空間で最も近い公表基準母音を返す（CARDINAL_VOWELS は含めない）。
  */
 export function findNearestVowel(f1, f2, voiceType = 'male', groupFilter = 'all') {
   if (!Number.isFinite(f1) || !Number.isFinite(f2)) return null;

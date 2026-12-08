@@ -81,7 +81,7 @@ test('極端な狭めでは閉鎖警告フラグが立ち、中立では立た�
   assert.ok(closedLip.sections.some((s) => s.isNearClosure));
 });
 
-test('声種切替・唇の突き出し・喉頭の高さで声道長が適切に変化する', () => {
+test('声種切替・唇の突き出し・喉頭の高さで声道長が適切に変化し、男声最大長は 19.5 cm 程度に収まる', () => {
   const maleNeutral = computeVocalTract(createNeutralParams(), 'male');
   const femaleNeutral = computeVocalTract(createNeutralParams(), 'female');
 
@@ -98,4 +98,72 @@ test('声種切替・唇の突き出し・喉頭の高さで声道長が適切�
   const highLarynx = computeVocalTract({ larynxHeight: 1 }, 'male');
   assert.ok(lowLarynx.totalLengthCm > maleNeutral.totalLengthCm + 0.5);
   assert.ok(highLarynx.totalLengthCm < maleNeutral.totalLengthCm - 0.5);
+
+  const maxMale = computeVocalTract({ larynxHeight: -1, lipProtrusion: 1 }, 'male');
+  assert.ok(
+    maxMale.totalLengthCm <= 19.6 && maxMale.totalLengthCm >= 18.8,
+    `男声最大声道長 ${maxMale.totalLengthCm.toFixed(2)} cm が 19.5 cm 付近に収まること`
+  );
+});
+
+test('舌・顎・唇開き・喉頭管を動かしても声道長が変わらない', () => {
+  for (const voiceType of ['male', 'female']) {
+    const base = computeVocalTract(createNeutralParams(), voiceType);
+    const variants = [
+      { jawOpen: 1 },
+      { jawOpen: -1 },
+      { tongueFrontBack: 1, tongueHeight: 1 },
+      { tongueFrontBack: -1, tongueHeight: 1 },
+      { tongueFrontBack: -1, tongueHeight: -1, jawOpen: 1 },
+      { tongueTipHeight: 1, lipOpen: -1, epilarynxNarrow: 1 },
+      { jawOpen: 0.7, tongueFrontBack: -0.8, tongueHeight: -0.8, tongueTipHeight: -0.5, lipOpen: 0.6, epilarynxNarrow: -0.7 },
+    ];
+    for (const v of variants) {
+      const t = computeVocalTract(v, voiceType);
+      assert.ok(
+        Math.abs(t.totalLengthCm - base.totalLengthCm) < 1e-9,
+        `声道長が変化した (${voiceType}): ${t.totalLengthCm} vs ${base.totalLengthCm}`
+      );
+    }
+  }
+});
+
+test('奥舌の狭め（tongueFrontBack=-1, tongueHeight=+1）で最狭断面積が約 0.3 cm² まで狭まる', () => {
+  const tract = computeVocalTract({ tongueFrontBack: -1, tongueHeight: 1 }, 'male');
+  assert.ok(
+    tract.minAreaCm2 <= 0.38 && tract.minAreaCm2 >= 0.15,
+    `奥舌最狭断面積 ${tract.minAreaCm2.toFixed(3)} cm² が約 0.3 cm² であること`
+  );
+  const minSec = tract.sections.reduce((a, b) => (b.areaCm2 < a.areaCm2 ? b : a));
+  assert.ok(
+    minSec.u >= 0.33 && minSec.u <= 0.47,
+    `最狭位置 u=${minSec.u.toFixed(2)} が奥舌・上咽頭付近（u≈0.40）であること`
+  );
+});
+
+test('喉頭管の中立断面積は約 1 cm²、長さは 2.5〜3 cm 相当である', () => {
+  const neutral = computeVocalTract(createNeutralParams(), 'male');
+  const epiSecs = neutral.sections.filter((s) => s.u <= 0.13);
+  assert.ok(epiSecs.length >= 5);
+  for (const s of epiSecs) {
+    assert.ok(
+      Math.abs(s.areaCm2 - 1.0) < 0.05,
+      `喉頭管中立断面積 ${s.areaCm2.toFixed(3)} cm² が約 1.0 cm² であること`
+    );
+  }
+  const epiLenCm = epiSecs.reduce((sum, s) => sum + s.lengthCm, 0);
+  assert.ok(
+    epiLenCm >= 2.4 && epiLenCm <= 3.0,
+    `喉頭管長 ${epiLenCm.toFixed(2)} cm が 2.5〜3 cm 相当であること`
+  );
+});
+
+test('舌尖の操作で唇面積が変わらない', () => {
+  for (const voiceType of ['male', 'female']) {
+    const tLow = computeVocalTract({ tongueTipHeight: -1 }, voiceType);
+    const tZero = computeVocalTract({ tongueTipHeight: 0 }, voiceType);
+    const tHigh = computeVocalTract({ tongueTipHeight: 1 }, voiceType);
+    assert.ok(Math.abs(tLow.lipAreaCm2 - tZero.lipAreaCm2) < 1e-12);
+    assert.ok(Math.abs(tHigh.lipAreaCm2 - tZero.lipAreaCm2) < 1e-12);
+  }
 });

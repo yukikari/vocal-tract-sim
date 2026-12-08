@@ -8,6 +8,24 @@ import { FALLBACK_PRESETS } from '../js/presets.js';
 import { computeFormantSensitivities, recommendAdjustments } from '../js/sensitivity.js';
 import { rosenbergPulse, computeGlottalHarmonics, freqToNoteLabel } from '../js/glottalSource.js';
 
+function synthesizeAllPoleSpectrum(poles, df = 10, fMax = 5000) {
+  const count = Math.floor(fMax / df) + 1;
+  const freqs = new Float64Array(count);
+  const mags = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const f = i * df;
+    freqs[i] = f;
+    let mag = 1;
+    for (const p of poles) {
+      const dr = p.f * p.f - f * f;
+      const di = f * p.bw;
+      mag *= (p.f * p.f) / Math.hypot(dr, di);
+    }
+    mags[i] = mag;
+  }
+  return { freqs, mags };
+}
+
 test('合成マルチ極スペクトルから放物線補間で F1〜F4 と帯域幅を高精度に抽出できる', () => {
   const trueFormants = [
     { f: 503.7, bw: 55 },
@@ -16,24 +34,7 @@ test('合成マルチ極スペクトルから放物線補間で F1〜F4 と帯�
     { f: 3494.4, bw: 130 },
   ];
 
-  const df = 10;
-  const count = 501; // 0..5000 Hz
-  const freqs = new Float64Array(count);
-  const mags = new Float64Array(count);
-
-  for (let i = 0; i < count; i++) {
-    const f = i * df;
-    freqs[i] = f;
-    // 全極伝達関数 ∏ (f_k^2 / sqrt((f^2 - f_k^2)^2 + (f * bw_k)^2))
-    let mag = 1;
-    for (const p of trueFormants) {
-      const dr = p.f * p.f - f * f;
-      const di = f * p.bw;
-      mag *= (p.f * p.f) / Math.hypot(dr, di);
-    }
-    mags[i] = mag;
-  }
-
+  const { freqs, mags } = synthesizeAllPoleSpectrum(trueFormants, 10, 5000);
   const detected = extractFormants(freqs, mags, { maxFormants: 4 });
   assert.equal(detected.length, 4);
 
@@ -50,6 +51,46 @@ test('合成マルチ極スペクトルから放物線補間で F1〜F4 と帯�
   }
 });
 
+test('F2 が肩になっても肩検出により F3 が F2 に繰り上がらず、150 Hz 未満の偽ピークも F1 にならない', () => {
+  // F1=350 (BW 60), F2=650 (BW 180: F1の裾で極大にならず肩になる), F3=2400, F4=3400
+  const poles = [
+    { f: 350, bw: 60 },
+    { f: 650, bw: 180 },
+    { f: 2400, bw: 100 },
+    { f: 3400, bw: 120 },
+  ];
+  const { freqs, mags } = synthesizeAllPoleSpectrum(poles, 10, 5000);
+  // 80 Hz に偽の低周波ピークを追加（F1下限 150 Hz で除外されること）
+  mags[8] *= 2.5;
+
+  const detected = extractFormants(freqs, mags, { maxFormants: 4 });
+  assert.ok(detected[0] && detected[1] && detected[2], 'F1/F2/F3 がスロット順に得られること');
+  assert.ok(detected[0].freq >= 150 && Math.abs(detected[0].freq - 350) < 35, `F1=${detected[0].freq}`);
+  assert.ok(Math.abs(detected[1].freq - 650) < 90, `肩F2=${detected[1].freq} が 650 Hz 付近であること`);
+  assert.equal(detected[1].isShoulder, true);
+  assert.ok(Math.abs(detected[2].freq - 2400) < 60, `F3=${detected[2].freq} が 2400 Hz のまま維持されること`);
+});
+
+test('前回値との連続性チェックにより F2 欠損時でも F3/F4 の番号がずれない', () => {
+  const { freqs, mags } = synthesizeAllPoleSpectrum([
+    { f: 350, bw: 60 },
+    { f: 2400, bw: 100 },
+    { f: 3400, bw: 120 },
+  ], 10, 5000);
+
+  const prev = [
+    { freq: 350 },
+    { freq: 750 },
+    { freq: 2400 },
+    { freq: 3400 },
+  ];
+  const detected = extractFormants(freqs, mags, { maxFormants: 4, prevFormants: prev });
+  assert.ok(detected[0] && Math.abs(detected[0].freq - 350) < 20);
+  assert.equal(detected[1], null, 'F2 欠損時は null のまま繰り上げないこと');
+  assert.ok(detected[2] && Math.abs(detected[2].freq - 2400) < 40, 'F3 がスロット2に留まること');
+  assert.ok(detected[3] && Math.abs(detected[3].freq - 3400) < 50, 'F4 がスロット3に留まること');
+});
+
 test('母音プリセット [i] / [a] / [u] のフォルマント配置が音声学的に正しい順序になる', () => {
   const getFM = (id) => {
     const tract = computeVocalTract(FALLBACK_PRESETS.male[id], 'male');
@@ -60,8 +101,8 @@ test('母音プリセット [i] / [a] / [u] のフォルマント配置が音声
       fMax: 5000,
       df: 10,
     });
-    const fm = extractFormants(tf.freqs, tf.huMag, { maxFormants: 3 });
-    assert.ok(fm.length >= 2, `${id} で F1/F2 が検出されること`);
+    const fm = extractFormants(tf.freqs, tf.huMag, { maxFormants: 3, voiceType: 'male' });
+    assert.ok(fm[0] && fm[1], `${id} で F1/F2 が検出されること`);
     return { f1: fm[0].freq, f2: fm[1].freq };
   };
 
@@ -78,8 +119,8 @@ test('母音プリセット [i] / [a] / [u] のフォルマント配置が音声
   assert.ok(fmI.f2 > fmU.f2 + 800, `[i] F2(${fmI.f2}) > [u] F2(${fmU.f2})`);
 });
 
-test('感度計算と目標母音への調整提案が上位2件の日本語指示を返す', () => {
-  const params = FALLBACK_PRESETS.male.ja_a;
+test('感度計算は基準値と摂動値で同じ df を使い、目標母音への調整提案が上位2件を返す', () => {
+  const params = { ...FALLBACK_PRESETS.male.ja_a, jawOpen: 1 }; // 片側差分境界も含めて検証
   const tract = computeVocalTract(params, 'male');
   const tf = computeTransferFunction(tract.sections, {
     includeLosses: true,
@@ -88,15 +129,23 @@ test('感度計算と目標母音への調整提案が上位2件の日本語指�
     fMax: 4000,
     df: 10,
   });
-  const fm = extractFormants(tf.freqs, tf.huMag, { maxFormants: 3 });
-  assert.ok(fm.length >= 2);
+  const fm = extractFormants(tf.freqs, tf.huMag, { maxFormants: 3, voiceType: 'male' });
+  assert.ok(fm[0] && fm[1]);
 
   const cur = { f1: fm[0].freq, f2: fm[1].freq };
-  const sens = computeFormantSensitivities(params, 'male', cur);
-  assert.equal(sens.length, 8);
+  const sensWithBase = computeFormantSensitivities(params, 'male', cur, { df: 10, baseDf: 10 });
+  const sensAutoBase = computeFormantSensitivities(params, 'male', null, { df: 10 });
+  assert.equal(sensWithBase.length, 8);
+  assert.equal(sensAutoBase.length, 8);
+
+  // 同じ df=10 なので境界パラメータでも基準値再利用と内部計算が一致する
+  const jawA = sensWithBase.find((s) => s.key === 'jawOpen');
+  const jawB = sensAutoBase.find((s) => s.key === 'jawOpen');
+  assert.ok(Math.abs(jawA.df1PerUnit - jawB.df1PerUnit) < 1e-6);
+  assert.ok(Math.abs(jawA.df2PerUnit - jawB.df2PerUnit) < 1e-6);
 
   // [i] を目標にした場合、上位2件の提案が返る
-  const rec = recommendAdjustments(cur, { f1: 270, f2: 2290 }, sens);
+  const rec = recommendAdjustments(cur, { f1: 263, f2: 2171 }, sensWithBase);
   assert.equal(rec.isClose, false);
   assert.equal(rec.suggestions.length, 2);
   for (const s of rec.suggestions) {

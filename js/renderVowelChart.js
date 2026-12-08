@@ -110,6 +110,8 @@ export function renderVowelChart(canvas, state) {
 
   const {
     vowels = [],
+    cardinalVowels = [],
+    showCardinal = false,
     voiceType = 'male',
     axisScale = 'bark', // 'bark' | 'log'
     currentF1 = null,
@@ -208,6 +210,37 @@ export function renderVowelChart(canvas, state) {
   ctx.textBaseline = 'top';
   ctx.fillText('F1↓', 4, padT);
   ctx.restore();
+
+  // 基本母音（参考系列: Catford 1988 p.161）を小さな灰色記号で表示（タップ対象外・最適化目標外）
+  if (showCardinal && Array.isArray(cardinalVowels) && cardinalVowels.length > 0) {
+    ctx.save();
+    for (const cv of cardinalVowels) {
+      const x = toX(cv.f2);
+      const y = toY(cv.f1);
+      ctx.strokeStyle = colors.muted;
+      ctx.fillStyle = colors.bg;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = colors.muted;
+      ctx.globalAlpha = 0.72;
+      ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cv.symbol, x, y + 0.5);
+    }
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = colors.muted;
+    ctx.font = '9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText('小灰丸: 基本母音参考 (Catford 1988 男声域)', padL + plotW - 4, padT + 4);
+    ctx.restore();
+  }
 
   // 母音記号のプロット（公表基準値があるもののみ）
   const hitTargets = [];

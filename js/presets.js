@@ -44,7 +44,7 @@ export const FALLBACK_PRESETS = Object.freeze({
     ipa_y: { jawOpen: -0.25, tongueFrontBack: 0.78, tongueHeight: 0.84, tongueTipHeight: 0.05, lipOpen: -0.74, lipProtrusion: 0.62, larynxHeight: 0, epilarynxNarrow: 0 },
     ipa_eu: { jawOpen: -0.15, tongueFrontBack: 0.58, tongueHeight: 0.48, tongueTipHeight: 0, lipOpen: -0.64, lipProtrusion: 0.5, larynxHeight: 0, epilarynxNarrow: 0 },
     ipa_oe: { jawOpen: 0.22, tongueFrontBack: 0.42, tongueHeight: 0.12, tongueTipHeight: 0, lipOpen: -0.48, lipProtrusion: 0.38, larynxHeight: 0, epilarynxNarrow: 0 },
-    ipa_schwa: { jawOpen: 0.22, tongueFrontBack: 0.05, tongueHeight: -0.2, tongueTipHeight: 0, lipOpen: 0.1, lipProtrusion: 0, larynxHeight: 0, epilarynxNarrow: 0 },
+    ipa_schwa: { jawOpen: 0.08, tongueFrontBack: 0.05, tongueHeight: -0.05, tongueTipHeight: 0, lipOpen: 0.05, lipProtrusion: 0, larynxHeight: 0, epilarynxNarrow: 0 },
   },
 });
 

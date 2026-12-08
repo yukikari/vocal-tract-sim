@@ -4,7 +4,7 @@
  * 8つの1次元正規化パラメータ（-1 〜 +1, 0が中立）から、
  * 正中矢状断の外壁曲線に垂直な40本のグリッド線上の距離 d_i と
  * 断面積 A_i = alpha_i * d_i^(beta_i)（Heinz & Stevens 1965 型）、
- * および可変区間長 l_i を計算する。
+ * および固定参照中心線に基づく区間長 l_i を計算する。
  */
 
 export const NUM_SECTIONS = 40;
@@ -19,8 +19,8 @@ export const VOICE_TYPES = Object.freeze({
     baseLengthCm: 17.5,
     lengthScale: 1.0,
     widthScale: 1.0,
-    f0Min: 65.41,   // C2
-    f0Max: 392.0,   // G4
+    f0Min: 65.41,      // C2
+    f0Max: 392.0,      // G4
     f0Default: 130.81, // C3
   }),
   female: Object.freeze({
@@ -29,8 +29,8 @@ export const VOICE_TYPES = Object.freeze({
     baseLengthCm: 14.5,
     lengthScale: 14.5 / 17.5,
     widthScale: 0.88,
-    f0Min: 196.0,   // G3
-    f0Max: 1046.5,  // C6
+    f0Min: 196.0,      // G3
+    f0Max: 1046.5,     // C6
     f0Default: 261.63, // C4
   }),
 });
@@ -166,11 +166,11 @@ function gaussian(u, center, sigma) {
  * A = alpha * d^beta (d: cm, A: cm^2)
  */
 export function getAreaCoefficients(u) {
-  // 喉頭管 (0..0.14): alpha=1.4, beta=1.5
-  // 咽頭   (0.14..0.52): alpha=2.2, beta=1.4
-  // 口蓋   (0.52..0.88): alpha=2.0, beta=1.5
-  // 唇     (0.88..1.00): alpha=1.8, beta=1.5
-  const tPhx = smoothstep(0.10, 0.18, u);
+  // 喉頭管 (0..0.16, 長さ約 2.5-3.0 cm 相当): alpha=1.4, beta=1.5
+  // 咽頭   (0.16..0.52):                      alpha=2.2, beta=1.4
+  // 口蓋   (0.52..0.88):                      alpha=2.0, beta=1.5
+  // 唇     (0.88..1.00):                      alpha=1.8, beta=1.5
+  const tPhx = smoothstep(0.13, 0.19, u);
   const tPal = smoothstep(0.46, 0.58, u);
   const tLip = smoothstep(0.85, 0.92, u);
 
@@ -181,6 +181,17 @@ export function getAreaCoefficients(u) {
   let beta = lerp(1.5, 1.4, tPhx);
   beta = lerp(beta, 1.5, tPal);
   return { alpha, beta };
+}
+
+/**
+ * 男声基準の中立時距離 d0 と部位係数（喉頭管は中立断面積 1.0 cm^2、咽頭以遠は 3.0 cm^2）
+ */
+function getNeutralProfileMale(u) {
+  const { alpha, beta } = getAreaCoefficients(u);
+  const tPhx = smoothstep(0.13, 0.19, u);
+  const neutralAreaBase = lerp(1.0, 3.0, tPhx);
+  const d0 = Math.pow(neutralAreaBase / alpha, 1 / beta);
+  return { alpha, beta, tPhx, neutralAreaBase, d0 };
 }
 
 /**
@@ -243,8 +254,7 @@ function sampleOuterWall(u, larynxOffsetCm, lipExtCm, lengthScale) {
     const tx = -palDx;
     const ty = -palDrop * dsdt;
     const tLen = Math.hypot(tx, ty) || 1;
-    // 左向き接線 (tx<0, ty<=0) の内側（下方）法線は (ty/tLen, -tx/tLen) -> (-y, x) でなく (ty, -tx) は y正なので逆!
-    // 検証: tx=-1, ty=0 のとき下方(内側)法線は (0, -1)。(-ty/tLen, tx/tLen) = (0, -1)!
+    // 左向き接線 (tx<0, ty<=0) に対する下方（内側）法線は (-ty/tLen, tx/tLen)
     nx = -ty / tLen;
     ny = tx / tLen;
     maxDist = 2.9 * lengthScale;
@@ -261,22 +271,27 @@ function sampleOuterWall(u, larynxOffsetCm, lipExtCm, lengthScale) {
 }
 
 /**
- * 中立基準のグリッド長さを事前計算して、全パラメータ 0 のときに
- * 中心線全長が厳密に baseLengthCm (17.5 / 14.5 cm) になる補正係数を求める。
+ * 固定参照中心線（中立距離 d0 * widthScale のみを使用）の全長を計算する。
+ * 舌・顎・唇開き・喉頭管の操作では参照中心線が動かないため、声道長は
+ * 喉頭の高さと唇の突き出しだけで変化する。
  */
-function computeNeutralCenterlineRaw(voice) {
-  const pts = [];
+function computeReferenceCenterlinePoints(voice, larynxOffsetCm, lipExtCm) {
+  const pts = new Array(NUM_SECTIONS);
   for (let i = 0; i < NUM_SECTIONS; i++) {
     const u = i / (NUM_SECTIONS - 1);
-    const wall = sampleOuterWall(u, 0, 0, voice.lengthScale);
-    const { alpha, beta } = getAreaCoefficients(u);
-    const neutralAreaBase = lerp(2.4, 3.0, smoothstep(0.10, 0.18, u));
-    const d0 = clamp(Math.pow(neutralAreaBase / alpha, 1 / beta) * voice.widthScale, D_MIN_CM, wall.maxDist);
-    pts.push({
-      x: wall.x + 0.5 * d0 * wall.nx,
-      y: wall.y + 0.5 * d0 * wall.ny,
-    });
+    const wall = sampleOuterWall(u, larynxOffsetCm, lipExtCm, voice.lengthScale);
+    const { d0 } = getNeutralProfileMale(u);
+    const refDist = clamp(d0 * voice.widthScale, D_MIN_CM, wall.maxDist);
+    pts[i] = {
+      x: wall.x + 0.5 * refDist * wall.nx,
+      y: wall.y + 0.5 * refDist * wall.ny,
+    };
   }
+  return pts;
+}
+
+function computeNeutralCenterlineRaw(voice) {
+  const pts = computeReferenceCenterlinePoints(voice, 0, 0);
   let total = 0;
   for (let i = 0; i < NUM_SECTIONS - 1; i++) {
     total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
@@ -303,15 +318,17 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
   const lScale = voice.lengthScale;
   const wScale = voice.widthScale;
 
-  // 喉頭の高さ: -1 で +1.4 cm 延長（下がる）、+1 で -1.2 cm 短縮（上がる）
-  const larynxOffsetCm = (p.larynxHeight < 0 ? -1.4 * p.larynxHeight : -1.2 * p.larynxHeight) * lScale;
-  // 唇の突き出し: +1 で +1.3 cm 延長、-1 で -0.6 cm 短縮
-  const lipExtCm = (p.lipProtrusion >= 0 ? 1.3 * p.lipProtrusion : 0.6 * p.lipProtrusion) * lScale;
+  // 声道長を変えるのは喉頭の高さと唇の突き出しのみ（男声で最大約 19.4 cm、19.5 cm 以下に収める）
+  // 喉頭の高さ: -1 で +1.0 cm 延長（下がる）、+1 で -0.9 cm 短縮（上がる）
+  const larynxOffsetCm = (p.larynxHeight < 0 ? -1.0 * p.larynxHeight : -0.9 * p.larynxHeight) * lScale;
+  // 唇の突き出し: +1 で +0.9 cm 延長、-1 で -0.5 cm 短縮
+  const lipExtCm = (p.lipProtrusion >= 0 ? 0.9 * p.lipProtrusion : 0.5 * p.lipProtrusion) * lScale;
 
-  // 舌体の狭め中心位置 u_c（後: 0.47 軟口蓋・上咽頭 〜 中: 0.61 〜 前: 0.75 硬口蓋）
-  const uConstr = 0.61 + 0.14 * p.tongueFrontBack;
+  // 舌体の狭め中心位置 u_c（後: 0.40 上咽頭・軟口蓋奥 〜 中: 0.58 〜 前: 0.76 硬口蓋）
+  const uConstr = 0.58 + 0.18 * p.tongueFrontBack;
 
   const sections = [];
+  const refPts = new Array(NUM_SECTIONS);
   let hasConstrictionWarning = false;
   let minDistanceCm = Infinity;
   let minAreaCm2 = Infinity;
@@ -319,30 +336,45 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
   for (let i = 0; i < NUM_SECTIONS; i++) {
     const u = i / (NUM_SECTIONS - 1);
     const wall = sampleOuterWall(u, larynxOffsetCm, lipExtCm, lScale);
-    const { alpha, beta } = getAreaCoefficients(u);
+    const { alpha, beta, tPhx, d0 } = getNeutralProfileMale(u);
 
-    // 中立時の目標断面積から中立距離 d0 を算出
-    const neutralAreaBase = lerp(2.4, 3.0, smoothstep(0.10, 0.18, u));
-    const d0 = Math.pow(neutralAreaBase / alpha, 1 / beta);
+    // 固定参照中心線（声道区間長の計算専用：舌・顎等では動かない）
+    const refDist = clamp(d0 * wScale, D_MIN_CM, wall.maxDist);
+    refPts[i] = {
+      x: wall.x + 0.5 * refDist * wall.nx,
+      y: wall.y + 0.5 * refDist * wall.ny,
+    };
 
     // 部位窓関数
-    const wSupra = smoothstep(0.10, 0.18, u);
+    const wSupra = tPhx; // 喉頭管 (u<=0.13) で 0、咽頭以遠 (u>=0.19) で 1
     const wNoLips = 1 - smoothstep(0.86, 0.94, u);
-    const gConstr = gaussian(u, uConstr, 0.115) * wSupra * wNoLips;
-    const gPhx = gaussian(u, 0.30, 0.13) * wSupra;
+    const gConstr = gaussian(u, uConstr, 0.105) * wSupra * wNoLips;
+    const gOral = gaussian(u, 0.66, 0.14) * wSupra * wNoLips;
+
+    // 咽頭窓: 舌体を上げて狭めるときに狭め位置 uConstr と重ならないよう上端を制限
+    const wBelowConstr = 1 - smoothstep(uConstr - 0.12, uConstr - 0.02, u);
+    const gPhx = gaussian(u, 0.27, 0.075) * wSupra;
+    const gPhxComp = gPhx * wBelowConstr;
+
     const gFront = gaussian(u, 0.78, 0.11) * wNoLips;
-    const gTip = gaussian(u, 0.85, 0.055);
+    // 舌尖窓にも wNoLips をかけ、唇面積が変わらないようにする
+    const gTip = gaussian(u, 0.85, 0.055) * wNoLips;
     const gLip = smoothstep(0.86, 0.94, u);
     const gJaw = smoothstep(0.45, 0.90, u);
-    const gEpi = 1 - smoothstep(0.11, 0.17, u);
-    const gLphxExp = gaussian(u, 0.23, 0.07) * wSupra;
+    const gEpi = 1 - tPhx;
+    // 喉頭管出口直上の下咽頭のみを局所的に広げる窓（中心 u=0.19, σ=0.030）
+    const gLphxExp = gaussian(u, 0.19, 0.030) * wSupra;
 
-    // 1. 舌体の高さ + 前後位置による狭めと体積補償（非圧縮性の模倣）
-    const dConstr = (p.tongueHeight >= 0 ? -0.82 * p.tongueHeight : -0.60 * p.tongueHeight) * gConstr;
-    const dPhx = (0.42 * p.tongueFrontBack + 0.62 * p.tongueHeight) * gPhx;
-    const dFront = (p.tongueFrontBack < 0 ? -0.55 * p.tongueFrontBack : -0.18 * p.tongueFrontBack) * gFront;
+    // 1. 舌体の高さ + 前後位置による狭めと体積補償
+    //    狭め量を d0 に比例させ、奥舌狭め (tongueFrontBack=-1, tongueHeight=+1) で約 0.30 cm^2 まで絞る
+    const dConstr = p.tongueHeight >= 0
+      ? -0.81 * d0 * p.tongueHeight * gConstr
+      : -0.52 * d0 * p.tongueHeight * gOral;
+    const dPhx = 0.42 * p.tongueFrontBack * gPhxComp
+      + (p.tongueHeight >= 0 ? 0.50 * p.tongueHeight * gPhxComp : 0.50 * p.tongueHeight * gPhx);
+    const dFront = (p.tongueFrontBack < 0 ? -0.55 * p.tongueFrontBack : -0.05 * p.tongueFrontBack) * gFront;
 
-    // 2. 顎の開き（口腔前方〜唇を開く＋大きく開くと下咽頭がわずかに狭まる）
+    // 2. 顎の開き（口腔前方〜唇を開く＋大きく開くと咽頭がわずかに狭まる）
     const dJaw = 0.75 * p.jawOpen * gJaw - 0.18 * Math.max(0, p.jawOpen) * gPhx;
 
     // 3. 舌尖の高さ（歯茎部 u=0.85 の狭め）
@@ -351,9 +383,12 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
     // 4. 唇の開き（唇部 u=0.88..1.0 の開口）
     const dLip = (p.lipOpen >= 0 ? 0.95 * p.lipOpen : 1.15 * p.lipOpen) * gLip;
 
-    // 5. 喉頭管の狭め（歌唱フォルマント用：喉頭管を狭めつつ直上の下咽頭をわずかに広げる）
-    const dEpi = (p.epilarynxNarrow >= 0 ? -0.92 * p.epilarynxNarrow : -0.45 * p.epilarynxNarrow) * gEpi;
-    const dLphxExp = (p.epilarynxNarrow > 0 ? 0.55 * p.epilarynxNarrow : 0) * gLphxExp;
+    // 5. 喉頭管の狭め（Sundberg 1974 歌唱フォルマント用）
+    //    中立約 1.0 cm^2 から約 0.37 cm^2 へ狭め、出口直上 (u≈0.19) を局所拡張して F1/F2 変動を抑制
+    const dEpi = (p.epilarynxNarrow >= 0
+      ? -0.48 * d0 * p.epilarynxNarrow
+      : -0.55 * d0 * p.epilarynxNarrow) * gEpi;
+    const dLphxExp = (p.epilarynxNarrow > 0 ? 0.34 * p.epilarynxNarrow : 0) * gLphxExp;
 
     // 合計距離（男声 cm → 声種スケール）
     const dRaw = (d0 + dConstr + dPhx + dFront + dJaw + dTip + dLip + dEpi + dLphxExp) * wScale;
@@ -391,7 +426,7 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
       distanceCm,
       rawDistanceCm: dRaw,
       areaCm2,
-      lengthCm: 0, // 後段で中心線距離から計算
+      lengthCm: 0, // 後段で固定参照中心線から計算
       alpha,
       beta,
       isClampedLow,
@@ -399,12 +434,12 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
     });
   }
 
-  // 中心線に沿った可変区間長 l_i（各グリッド区間の中点間距離、中立で厳密に基準声道長）
+  // 固定参照中心線に沿った区間長 l_i（中立で厳密に基準声道長、舌・顎操作で不変）
   const corr = NEUTRAL_LEN_CORRECTION[voice.id] || 1.0;
   const segDist = new Array(NUM_SECTIONS - 1);
   for (let i = 0; i < NUM_SECTIONS - 1; i++) {
-    const dx = sections[i + 1].centerX - sections[i].centerX;
-    const dy = sections[i + 1].centerY - sections[i].centerY;
+    const dx = refPts[i + 1].x - refPts[i].x;
+    const dy = refPts[i + 1].y - refPts[i].y;
     segDist[i] = Math.max(0.05, Math.hypot(dx, dy) * corr);
   }
 

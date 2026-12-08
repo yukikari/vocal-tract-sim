@@ -10,7 +10,8 @@ import { computeTransferFunction } from './acoustics.js';
 import { extractFormants } from './formants.js';
 import { hzToBark } from './vowelData.js';
 
-function getF1F2(params, voiceType, acousticOptions = {}) {
+function getF1F2(params, voiceType, acousticOptions = {}, prevFormants = null) {
+  const df = acousticOptions.df ?? 10;
   const tract = computeVocalTract(params, voiceType);
   const tf = computeTransferFunction(tract.sections, {
     includeLosses: true,
@@ -18,20 +19,25 @@ function getF1F2(params, voiceType, acousticOptions = {}) {
     radiationModel: acousticOptions.radiationModel ?? 'piston',
     fMin: 0,
     fMax: 3600,
-    df: acousticOptions.df ?? 15,
+    df,
   });
-  const formants = extractFormants(tf.freqs, tf.huMag, { maxFormants: 3 });
-  if (formants.length < 2) return null;
+  const formants = extractFormants(tf.freqs, tf.huMag, {
+    maxFormants: 3,
+    voiceType,
+    prevFormants,
+  });
+  if (!formants[0] || !formants[1]) return null;
   return { f1: formants[0].freq, f2: formants[1].freq };
 }
 
 /**
  * 現在のパラメータにおける全8スライダーの (F1, F2) 感度ベクトルを数値微分で求める。
+ * 基準値と摂動値の周波数刻み df を揃えて数値微分の系統誤差を防ぐ。
  *
  * @param {object} rawParams
  * @param {'male'|'female'} voiceType
- * @param {{f1: number, f2: number}|null} baseFormants - 既知の現在 (F1, F2)
- * @param {object} acousticOptions
+ * @param {{f1: number, f2: number}|null} baseFormants - 既知の現在 (F1, F2)（同じ df で計算された値）
+ * @param {object} acousticOptions - { includeRadiation?, radiationModel?, df?, baseDf? }
  * @returns {Array<{
  *   key: string, label: string, shortLabel: string, color: string,
  *   df1PerUnit: number, df2PerUnit: number,
@@ -46,9 +52,20 @@ export function computeFormantSensitivities(
   acousticOptions = {}
 ) {
   const params = sanitizeParams(rawParams);
-  const base = baseFormants || getF1F2(params, voiceType, acousticOptions);
+  const df = acousticOptions.df ?? 10;
+  const syncedOptions = { ...acousticOptions, df };
+
+  // baseFormants の計算時 df が明示的に異なる場合は同じ df で基準値を再計算する
+  const canReuseBase = Boolean(
+    baseFormants &&
+    Number.isFinite(baseFormants.f1) &&
+    Number.isFinite(baseFormants.f2) &&
+    (acousticOptions.baseDf == null || acousticOptions.baseDf === df)
+  );
+  const base = canReuseBase ? baseFormants : getF1F2(params, voiceType, syncedOptions);
   if (!base) return [];
 
+  const basePrev = [{ freq: base.f1 }, { freq: base.f2 }];
   const step = 0.14;
   const results = [];
 
@@ -64,13 +81,13 @@ export function computeFormantSensitivities(
     let fMinus = null;
 
     if (pPlus > val + 1e-4) {
-      fPlus = getF1F2({ ...params, [spec.key]: pPlus }, voiceType, acousticOptions);
+      fPlus = getF1F2({ ...params, [spec.key]: pPlus }, voiceType, syncedOptions, basePrev);
     } else {
       fPlus = base;
     }
 
     if (pMinus < val - 1e-4) {
-      fMinus = getF1F2({ ...params, [spec.key]: pMinus }, voiceType, acousticOptions);
+      fMinus = getF1F2({ ...params, [spec.key]: pMinus }, voiceType, syncedOptions, basePrev);
     } else {
       fMinus = base;
     }

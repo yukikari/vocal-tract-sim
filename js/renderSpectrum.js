@@ -192,6 +192,7 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
 
     for (let i = 0; i < Math.min(4, formants.length); i++) {
       const fm = formants[i];
+      if (!fm || !Number.isFinite(fm.freq)) continue;
       const x = toX(fm.freq);
       const dbVal = sampleDbAtFreq(tf.freqs, tf.displayDb, fm.freq);
       const y = toY(dbVal);
@@ -215,7 +216,8 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
       ctx.fill();
 
       // ラベル（重なり回避）
-      const text = `F${i + 1} ${Math.round(fm.freq)}`;
+      const fNum = fm.formantNumber || (i + 1);
+      const text = `F${fNum} ${Math.round(fm.freq)}`;
       const tw = ctx.measureText(text).width;
       const lx = Math.max(padL + tw * 0.5 + 2, Math.min(padL + plotW - tw * 0.5 - 2, x));
       let ly = Math.max(padT + 12, y - 10);

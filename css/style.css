@@ -10,12 +10,20 @@
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-soft: rgba(37, 99, 235, 0.52);
+  --tract-head: #f2ece6;
+  --tract-profile: #94a3b8;
+  --tract-palate: #e7d4cf;
   --tract-wall: #334155;
-  --tract-tissue: #e5ebf3;
-  --tract-tongue: #fde2e7;
+  --tract-air-bright: #e0f2fe;
+  --tract-tongue: #f5a6b5;
+  --tract-tongue-shade: #e27f93;
+  --tract-tongue-stroke: #be185d;
+  --tract-lip: #ecb2ba;
+  --tract-tooth: #fffdf8;
+  --tract-tooth-stroke: #94a3b8;
   --tract-air: rgba(37, 99, 235, 0.13);
   --warn: #dc2626;
-  --warn-fill: rgba(220, 38, 38, 0.18);
+  --warn-fill: rgba(220, 38, 38, 0.22);
   --color-a: #d97706;
   --color-b: #059669;
   --target-color: #dc2626;
@@ -43,12 +51,20 @@
     --accent: #60a5fa;
     --accent-hover: #3b82f6;
     --accent-soft: rgba(96, 165, 250, 0.58);
+    --tract-head: #222c3c;
+    --tract-profile: #64748b;
+    --tract-palate: #342b34;
     --tract-wall: #cbd5e1;
-    --tract-tissue: #1f2a3d;
-    --tract-tongue: #4c2633;
+    --tract-air-bright: #1e3a5f;
+    --tract-tongue: #8b3b52;
+    --tract-tongue-shade: #b4536e;
+    --tract-tongue-stroke: #f472b6;
+    --tract-lip: #7a3e4d;
+    --tract-tooth: #e2e8f0;
+    --tract-tooth-stroke: #64748b;
     --tract-air: rgba(96, 165, 250, 0.18);
     --warn: #f87171;
-    --warn-fill: rgba(248, 113, 113, 0.24);
+    --warn-fill: rgba(248, 113, 113, 0.28);
     --color-a: #f59e0b;
     --color-b: #34d399;
     --target-color: #f87171;
@@ -75,12 +91,20 @@
   --accent: #60a5fa;
   --accent-hover: #3b82f6;
   --accent-soft: rgba(96, 165, 250, 0.58);
+  --tract-head: #222c3c;
+  --tract-profile: #64748b;
+  --tract-palate: #342b34;
   --tract-wall: #cbd5e1;
-  --tract-tissue: #1f2a3d;
-  --tract-tongue: #4c2633;
+  --tract-air-bright: #1e3a5f;
+  --tract-tongue: #8b3b52;
+  --tract-tongue-shade: #b4536e;
+  --tract-tongue-stroke: #f472b6;
+  --tract-lip: #7a3e4d;
+  --tract-tooth: #e2e8f0;
+  --tract-tooth-stroke: #64748b;
   --tract-air: rgba(96, 165, 250, 0.18);
   --warn: #f87171;
-  --warn-fill: rgba(248, 113, 113, 0.24);
+  --warn-fill: rgba(248, 113, 113, 0.28);
   --color-a: #f59e0b;
   --color-b: #34d399;
   --target-color: #f87171;
@@ -105,7 +129,8 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  overflow-x: hidden;
+  /* position: sticky を妨げないよう hidden ではなく clip を使用 */
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
@@ -123,14 +148,11 @@ body {
   display: none !important;
 }
 
-/* --- ヘッダ --- */
+/* --- ヘッダ（スマホではスクロールアウトさせ、図ブロックを画面最上部に固定） --- */
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 8px 10px 6px;
+  padding: 6px 10px;
 }
 
 .topbar-row {
@@ -152,7 +174,7 @@ body {
 
 .app-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.96rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -161,35 +183,35 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .readout-bar {
-  max-width: 1440px;
-  margin: 6px auto 0;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 3px 10px;
   align-items: baseline;
-  font-size: 12px;
+  font-size: 11.5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 8px;
 }
 
 .readout-item {
   display: inline-flex;
   align-items: baseline;
-  gap: 4px;
+  gap: 3px;
 }
 
 .readout-label {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .readout-strong {
   color: var(--accent);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* --- ボタン・入力部品 --- */
@@ -202,10 +224,10 @@ body {
   border-radius: 7px;
   background: var(--surface-alt);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 6px 10px;
-  min-height: 34px;
+  padding: 5px 9px;
+  min-height: 32px;
   cursor: pointer;
   touch-action: manipulation;
   white-space: nowrap;
@@ -221,9 +243,9 @@ body {
 }
 
 .btn-sm {
-  font-size: 12px;
-  padding: 4px 9px;
-  min-height: 30px;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  min-height: 28px;
 }
 
 .btn-primary {
@@ -284,10 +306,10 @@ body {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 6px 10px;
-  min-height: 34px;
+  padding: 5px 9px;
+  min-height: 32px;
   cursor: pointer;
 }
 
@@ -301,7 +323,7 @@ body {
   align-items: center;
   padding: 2px 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
 }
 
@@ -322,9 +344,9 @@ body {
   border-radius: 6px;
   background: var(--surface-alt);
   color: var(--text-primary);
-  font-size: 12px;
-  padding: 3px 6px;
-  min-height: 28px;
+  font-size: 11.5px;
+  padding: 2px 5px;
+  min-height: 26px;
   max-width: 100%;
 }
 
@@ -332,15 +354,15 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-primary);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .check-inline input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   accent-color: var(--accent);
 }
 
@@ -348,10 +370,10 @@ body {
 .main-wrap {
   max-width: 1440px;
   margin: 0 auto;
-  padding: 8px 10px 20px;
+  padding: 6px 8px 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .card {
@@ -359,7 +381,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 10px;
+  padding: 8px 10px;
   min-width: 0;
 }
 
@@ -368,14 +390,14 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 4px 6px;
+  margin-bottom: 6px;
 }
 
 .card-head h2,
 .card-head h3 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -383,28 +405,41 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
 }
 
-/* --- モバイル用タブ --- */
+/* --- モバイル用 sticky 固定図コンテナ --- */
+.viz-sticky-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sticky-bar-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .view-tabs {
+  flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: 3px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 4px;
+  border-radius: 8px;
+  padding: 3px;
 }
 
 .tab-btn {
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  padding: 7px 4px;
+  padding: 5px 3px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -414,25 +449,22 @@ body {
   color: #ffffff;
 }
 
+.mobile-play-btn {
+  flex-shrink: 0;
+  min-height: 31px;
+  padding: 4px 9px;
+}
+
 /* --- 3可視化グリッド --- */
 .viz-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-}
-
-/* スマホでは選択タブのみ表示（all のとき縦並び） */
-@media (max-width: 1023px) {
-  .viz-grid[data-active-tab="tract"] .viz-card:not([data-panel="tract"]),
-  .viz-grid[data-active-tab="spectrum"] .viz-card:not([data-panel="spectrum"]),
-  .viz-grid[data-active-tab="chart"] .viz-card:not([data-panel="chart"]) {
-    display: none;
-  }
+  gap: 8px;
 }
 
 .canvas-box {
   width: 100%;
-  height: 290px;
+  height: clamp(180px, 31vh, 275px);
   position: relative;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -447,27 +479,62 @@ body {
   touch-action: manipulation;
 }
 
+/* スマホ・タブレット幅（〜1023px）: 単一タブ時は図を画面上部に sticky 固定（高さ 40〜45% 程度） */
+@media (max-width: 1023px) {
+  .viz-sticky-wrap:not([data-active-tab="all"]) {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+    padding: 4px 0 5px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .viz-sticky-wrap .viz-card {
+    padding: 6px 8px;
+  }
+
+  .viz-sticky-wrap .viz-card .card-head {
+    margin-bottom: 4px;
+  }
+
+  .viz-sticky-wrap .viz-card .card-head h2 {
+    font-size: 12px;
+  }
+
+  .viz-grid[data-active-tab="tract"] .viz-card:not([data-panel="tract"]),
+  .viz-grid[data-active-tab="spectrum"] .viz-card:not([data-panel="spectrum"]),
+  .viz-grid[data-active-tab="chart"] .viz-card:not([data-panel="chart"]) {
+    display: none;
+  }
+
+  /* 母音図はフッタ分の高さを差し引いて全体が画面の 40〜45% に収まるようにする */
+  .viz-sticky-wrap:not([data-active-tab="all"]) .viz-card[data-panel="chart"] .canvas-box {
+    height: clamp(164px, 27vh, 245px);
+  }
+}
+
 .chart-footer {
-  margin-top: 8px;
+  margin-top: 5px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
 }
 
 .target-row {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 5px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 
 .hint-text,
 .muted-sm {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   margin: 0;
 }
 
@@ -476,13 +543,14 @@ body {
   font-size: 11px;
 }
 
-/* --- 修正ガイド＋A/B比較 --- */
-.assist-grid {
+/* --- 操作パネル群 --- */
+.controls-flow {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
+/* --- 修正ガイド --- */
 .coaching-box {
   display: flex;
   flex-direction: column;
@@ -507,7 +575,7 @@ body {
   background: var(--surface-alt);
   border: 1px solid var(--border);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .coaching-rank {
@@ -523,17 +591,43 @@ body {
   flex-shrink: 0;
 }
 
+/* --- A/B 比較 --- */
 .ab-controls {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .ab-slot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+}
+
+.ab-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+  border: 1px solid transparent;
+}
+
+.ab-status.is-saved {
+  color: var(--text-primary);
+  font-weight: 600;
+  border-color: var(--border);
+}
+
+.ab-status.is-saved-a {
+  border-color: var(--color-a);
+  color: var(--color-a);
+}
+
+.ab-status.is-saved-b {
+  border-color: var(--color-b);
+  color: var(--color-b);
 }
 
 .ab-switch-row {
@@ -559,23 +653,23 @@ body {
 .preset-group {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin-bottom: 6px;
+  gap: 5px;
+  margin-bottom: 5px;
 }
 
 .group-tag {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--text-muted);
-  min-width: 50px;
-  padding-top: 6px;
+  min-width: 46px;
+  padding-top: 5px;
   flex-shrink: 0;
 }
 
 .chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -584,11 +678,11 @@ body {
   border-radius: 7px;
   background: var(--surface-alt);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 5px 9px;
-  min-height: 32px;
-  min-width: 38px;
+  padding: 4px 8px;
+  min-height: 29px;
+  min-width: 34px;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -614,28 +708,22 @@ body {
 }
 
 .note-line {
-  margin: 4px 0 0;
-  min-height: 16px;
+  margin: 3px 0 0;
+  min-height: 15px;
 }
 
 /* --- スライダー --- */
-.controls-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-}
-
 .slider-list,
 .source-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .slider-row {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .slider-row.compact {
@@ -647,7 +735,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .slider-name-btn {
@@ -657,7 +745,7 @@ body {
   border: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   padding: 0;
   cursor: pointer;
@@ -669,7 +757,7 @@ body {
 }
 
 .val-badge {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted);
   min-width: 48px;
   text-align: right;
@@ -678,9 +766,9 @@ body {
 .slider-ends {
   display: flex;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-muted);
-  margin-top: -1px;
+  margin-top: -2px;
 }
 
 /* タッチ操作しやすい大きめつまみの range スライダー */
@@ -688,7 +776,7 @@ input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 30px;
+  height: 28px;
   background: transparent;
   margin: 0;
   cursor: pointer;
@@ -704,13 +792,13 @@ input[type="range"]::-webkit-slider-runnable-track {
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--surface);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-  margin-top: -10px;
+  margin-top: -9px;
 }
 
 input[type="range"]::-moz-range-track {
@@ -720,8 +808,8 @@ input[type="range"]::-moz-range-track {
 }
 
 input[type="range"]::-moz-range-thumb {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--surface);
@@ -825,26 +913,67 @@ input[type="range"]::-moz-range-thumb {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 18px;
   }
-
-  .assist-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (min-width: 1024px) {
-  .view-tabs {
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    padding: 8px 12px;
+  }
+
+  .main-wrap {
+    padding: 10px 12px 24px;
+    gap: 10px;
+  }
+
+  .sticky-bar-top {
     display: none;
+  }
+
+  .viz-sticky-wrap {
+    gap: 8px;
+  }
+
+  .readout-bar {
+    order: -1;
+    font-size: 12.5px;
+    padding: 6px 10px;
   }
 
   .viz-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .canvas-box {
     height: 320px;
   }
 
-  .controls-grid {
+  .controls-flow {
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .preset-card {
+    grid-column: 1 / -1;
+    order: 2;
+  }
+
+  .coaching-card {
+    order: 0;
+  }
+
+  .ab-card {
+    order: 1;
+  }
+
+  .sliders-card {
+    order: 3;
+  }
+
+  .source-card {
+    order: 4;
   }
 }

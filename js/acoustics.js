@@ -123,10 +123,14 @@ export function computeRadiationImpedance(omega, lipAreaM2, model = 'piston') {
   const z0 = (rho * c) / lipAreaM2;
 
   if (model === 'sphere') {
-    // 球バッフル近似（頭部球相当: 端補正 0.72a、低周波放射抵抗 (ka)^2 / 4 の並列 R-L モデル）
+    // 球バッフル近似（頭部球相当の並列 R-L 近似: Flanagan 1972; Chalker & Mackerras 1985）
+    // - 並列抵抗 R_rad = rho*c/A とすることで、高域 (ka >> 1) の実部が物理的な平面波限界 rho*c/A に漸近する。
+    // - 並列イナータンス L_rad = 0.72*rho/(pi*a) により、低域リアクタンスは頭部球の端補正 0.72a に一致する。
+    //   （注: 2素子並列 R-L で低域 4*pi 放射抵抗 (ka)^2/4 まで同時一致させると高域が 2.07*rho*c/A へ超過するため、
+    //   ここでは高域漸近値 rho*c/A と端補正 0.72a を優先する。低域抵抗は 0.52*(ka)^2*z0 となる。）
     const endCorrFactor = 0.72;
     const Lrad = (endCorrFactor * rho) / (Math.PI * a);
-    const Rrad = (4 * endCorrFactor * endCorrFactor) * z0; // low-freq Re -> z0*(ka)^2/4
+    const Rrad = z0;
     const q = (omega * Lrad) / Rrad;
     const denom = 1 + q * q;
     return {
@@ -304,11 +308,13 @@ export function evaluateTransferAtFreq(sections, freqHz, options = {}) {
   const hpIm = radScaleSI * huRe;
   const hpMag = Math.hypot(hpRe, hpIm);
 
-  // 表示・音声合成用正規化（基準周波数 refFreqHz で単位ゲインになるよう定数で除算）
+  // 表示・音声合成用正規化:
+  // 放射フィルタ係数 j*omega*rho/(solidAngle*r) の大きさが基準周波数 refFreqHz (500 Hz) で
+  // 1 (0 dB) になる定数 refScaleSI で除算する（f = refFreqHz で |display| = |H_U|、+6 dB/oct 傾斜を保持）。
   let displayRe = huRe;
   let displayIm = huIm;
   if (includeRadiationFilter) {
-    const refScaleSI = (2 * Math.PI * refFreqHz * rho) / (2 * Math.PI * micDistanceM);
+    const refScaleSI = (2 * Math.PI * refFreqHz * rho) / (solidAngle * micDistanceM);
     displayRe = hpRe / refScaleSI;
     displayIm = hpIm / refScaleSI;
   }
