@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>発声シミュレータ</title>
   <meta name="claude:search" content="正中矢状断の声道図上で顎・舌・唇・喉頭のつまみを直接動かし、母音図上の位置と合成音の変化を確かめる発声シミュレータ。日本語5母音・合唱IPA母音の目標設定、今と目標の比較、歌声の録音・読込による推定、詳細パネルでの伝達関数・数値スライダー・音源調整に対応。">
-  <link rel="stylesheet" href="./css/style.css?v=8505b3492f">
+  <link rel="stylesheet" href="./css/style.css?v=b93bef25f3">
 </head>
 <body>
   <!-- 上部バー（1行固定：アプリ名・男声/女声・再生・録音） -->
@@ -14,8 +14,8 @@
       <h1 class="app-title">発声シミュレータ</h1>
       <div class="topbar-actions">
         <div class="segmented" role="group" aria-label="声種">
-          <button type="button" class="seg-btn active" data-voice="male">男声</button>
-          <button type="button" class="seg-btn" data-voice="female">女声</button>
+          <button type="button" class="seg-btn active" data-voice="male" aria-pressed="true">男声</button>
+          <button type="button" class="seg-btn" data-voice="female" aria-pressed="false">女声</button>
         </div>
         <button type="button" id="playBtn" class="btn btn-primary" aria-pressed="false">
           <span id="playBtnIcon" class="btn-icon" aria-hidden="true">▶</span>
@@ -54,7 +54,7 @@
     <!-- 1. 声道図（大きく）＋つまみ＋響きスライダー -->
     <section class="area-tract" aria-label="声道図">
       <div class="tract-stage">
-        <canvas id="tractCanvas" aria-label="頭部の正中矢状断図。丸いつまみを動かして顎・舌・唇・喉頭を操作できます"></canvas>
+        <canvas id="tractCanvas" tabindex="0" role="img" aria-label="頭部の正中矢状断の声道図。顎・舌・舌尖・唇・喉頭の5つの丸いつまみをドラッグ、またはTabキーと矢印キーで操作できます"></canvas>
         <div class="tract-overlay-top">
           <span id="tractWarnChip" class="pill-warn hidden">狭すぎます</span>
           <label class="pill-toggle">
@@ -73,7 +73,7 @@
     </section>
 
     <!-- 2. 現在の母音と一文の助言 -->
-    <section class="area-readout" aria-live="polite">
+    <section class="area-readout">
       <div class="readout-main">
         <div class="vowel-now">
           <span class="field-caption">いまの母音</span>
@@ -87,7 +87,7 @@
               <button type="button" id="clearTargetBtn" class="target-clear" aria-label="目標を解除">×</button>
             </span>
           </div>
-          <p id="advicePrimary" class="advice-primary">下の母音を選ぶと近づけ方を表示します</p>
+          <p id="advicePrimary" class="advice-primary" aria-live="polite" aria-atomic="true">下の母音を選ぶと近づけ方を表示します</p>
           <p id="adviceSecondary" class="advice-secondary hidden"></p>
         </div>
       </div>
@@ -96,16 +96,16 @@
 
     <!-- 3. 母音の選択チップ（横スクロール1行） -->
     <section class="area-chips" aria-label="母音の選択">
-      <div id="vowelChipBar" class="chip-scroller" role="list"></div>
+      <div id="vowelChipBar" class="chip-scroller"></div>
       <p class="chip-help">タップで目標に設定／もう一度タップ（長押し）で形を読込</p>
     </section>
 
     <!-- 4. 母音図（小さめ・正方形に近い） -->
     <section class="area-chart" aria-label="母音図">
       <div class="chart-stage">
-        <canvas id="vowelChartCanvas" aria-label="母音図。記号タップで目標設定、もう一度タップで読込"></canvas>
-        <button type="button" id="clearVoiceQuickBtn" class="chart-clear-voice hidden">声を消去</button>
+        <canvas id="vowelChartCanvas" role="img" aria-label="F1・F2母音図。現在位置と目標母音を表示し、母音記号のタップで目標設定・読込ができます"></canvas>
       </div>
+      <button type="button" id="clearVoiceQuickBtn" class="chart-clear-voice hidden">声を消去</button>
     </section>
 
     <!-- 5. 今 / 目標 の比較 -->
@@ -157,7 +157,7 @@
 
           <div id="voiceDetailBox" class="voice-detail-box hidden">
             <div class="voice-mini-wrap">
-              <canvas id="voiceWaveCanvas" aria-label="読み込んだ声の波形と基本周波数"></canvas>
+              <canvas id="voiceWaveCanvas" role="img" aria-label="読み込んだ声の波形と基本周波数f0の推移グラフ"></canvas>
             </div>
             <p id="voiceMetricsText" class="mono detail-note"></p>
             <p class="detail-note">声道形状は F1〜F3 からの推定です（同じ響きを生む形は一意ではありません）。</p>
@@ -180,7 +180,7 @@
             </div>
           </div>
           <div class="spectrum-stage">
-            <canvas id="spectrumCanvas" aria-label="声道伝達関数グラフ"></canvas>
+            <canvas id="spectrumCanvas" role="img" aria-label="声道の伝達関数とフォルマントF1からF4のグラフ"></canvas>
           </div>
         </div>
 
@@ -329,7 +329,7 @@
     <div class="modal-body" id="sourcesContent"></div>
   </dialog>
 
-  <script type="importmap" id="version-map">{"imports":{"./js/acoustics.js":"./js/acoustics.js?v=8505b3492f","./js/anatomy.js":"./js/anatomy.js?v=8505b3492f","./js/app.js":"./js/app.js?v=8505b3492f","./js/articulator.js":"./js/articulator.js?v=8505b3492f","./js/audio.js":"./js/audio.js?v=8505b3492f","./js/formants.js":"./js/formants.js?v=8505b3492f","./js/glottalSource.js":"./js/glottalSource.js?v=8505b3492f","./js/optimizer.js":"./js/optimizer.js?v=8505b3492f","./js/presets.js":"./js/presets.js?v=8505b3492f","./js/renderSpectrum.js":"./js/renderSpectrum.js?v=8505b3492f","./js/renderTract.js":"./js/renderTract.js?v=8505b3492f","./js/renderVowelChart.js":"./js/renderVowelChart.js?v=8505b3492f","./js/sensitivity.js":"./js/sensitivity.js?v=8505b3492f","./js/tractInteraction.js":"./js/tractInteraction.js?v=8505b3492f","./js/voiceAnalysis.js":"./js/voiceAnalysis.js?v=8505b3492f","./js/vowelData.js":"./js/vowelData.js?v=8505b3492f"}}</script>
-  <script type="module" src="./js/app.js?v=8505b3492f"></script>
+  <script type="importmap" id="version-map">{"imports":{"./js/acoustics.js":"./js/acoustics.js?v=b93bef25f3","./js/anatomy.js":"./js/anatomy.js?v=b93bef25f3","./js/app.js":"./js/app.js?v=b93bef25f3","./js/articulator.js":"./js/articulator.js?v=b93bef25f3","./js/audio.js":"./js/audio.js?v=b93bef25f3","./js/formants.js":"./js/formants.js?v=b93bef25f3","./js/glottalSource.js":"./js/glottalSource.js?v=b93bef25f3","./js/optimizer.js":"./js/optimizer.js?v=b93bef25f3","./js/presets.js":"./js/presets.js?v=b93bef25f3","./js/renderSpectrum.js":"./js/renderSpectrum.js?v=b93bef25f3","./js/renderTract.js":"./js/renderTract.js?v=b93bef25f3","./js/renderVowelChart.js":"./js/renderVowelChart.js?v=b93bef25f3","./js/sensitivity.js":"./js/sensitivity.js?v=b93bef25f3","./js/tractInteraction.js":"./js/tractInteraction.js?v=b93bef25f3","./js/voiceAnalysis.js":"./js/voiceAnalysis.js?v=b93bef25f3","./js/vowelData.js":"./js/vowelData.js?v=b93bef25f3"}}</script>
+  <script type="module" src="./js/app.js?v=b93bef25f3"></script>
 </body>
 </html>

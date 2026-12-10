@@ -64,6 +64,7 @@ const state = {
 
   // 声道図の直接操作つまみ状態
   activeHandleId: null,
+  focusedHandleId: null,
   tractRenderData: null,
 
   // A/B 比較（A = 今 / 録音、B = 目標 / 修正後）
@@ -74,7 +75,6 @@ const state = {
 
   // 音声読込・解析・逆推定
   voiceAnalysis: null,
-  voiceEstimation: null,
   lastVoiceRaw: null,
   voiceTaskId: 0,
   isRecording: false,
@@ -196,6 +196,13 @@ const sliderInputs = new Map();
 const sliderValEls = new Map();
 let sensTimer = null;
 let resizeRafId = null;
+let dprMediaQuery = null;
+
+// A/B スナップショットキャッシュ（slot 参照 + voiceType + includeRadiation + radiationModel をキーにする）
+const abSnapshotCache = {
+  A: { slot: null, voiceType: null, includeRadiation: null, radiationModel: null, snap: null },
+  B: { slot: null, voiceType: null, includeRadiation: null, radiationModel: null, snap: null },
+};
 
 function formatSigned(v) {
   const rounded = Math.abs(v) < 0.005 ? 0 : v;
@@ -340,9 +347,20 @@ function buildPresetChips() {
     btn.type = 'button';
     btn.className = 'vowel-chip';
     btn.dataset.vowelId = v.id;
-    btn.setAttribute('role', 'listitem');
+    const labelText = shortVowelLabel(v);
+    btn.dataset.vowelName = `${v.nameJa} ${labelText}`;
+    btn.setAttribute('aria-pressed', 'false');
     const hasRef = Boolean(v.formants[state.voiceType]);
-    btn.textContent = shortVowelLabel(v);
+
+    const markSpan = document.createElement('span');
+    markSpan.className = 'chip-mark hidden';
+    markSpan.setAttribute('aria-hidden', 'true');
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'chip-label';
+    labelSpan.textContent = labelText;
+    btn.appendChild(markSpan);
+    btn.appendChild(labelSpan);
+
     btn.title = hasRef
       ? `${v.nameJa}（タップで目標・もう一度または長押しで読込）`
       : `${v.nameJa}（仮プリセット・タップで読込）`;
@@ -440,8 +458,27 @@ function updatePresetChipHighlights() {
   const chips = document.querySelectorAll('.vowel-chip');
   for (const chip of chips) {
     const id = chip.dataset.vowelId;
-    chip.classList.toggle('is-loaded', id === state.activePresetId);
-    chip.classList.toggle('is-target', id === state.targetVowelId);
+    const isLoaded = id === state.activePresetId;
+    const isTarget = id === state.targetVowelId;
+    chip.classList.toggle('is-loaded', isLoaded);
+    chip.classList.toggle('is-target', isTarget);
+    chip.setAttribute('aria-pressed', String(isLoaded || isTarget));
+
+    const markEl = chip.querySelector('.chip-mark');
+    if (markEl) {
+      const mark = isTarget && isLoaded ? '◎✓' : isTarget ? '◎' : isLoaded ? '✓' : '';
+      markEl.textContent = mark;
+      markEl.classList.toggle('hidden', !mark);
+    }
+
+    const baseName = chip.dataset.vowelName || chip.textContent;
+    const stateTags = [];
+    if (isTarget) stateTags.push('目標');
+    if (isLoaded) stateTags.push('読込中');
+    chip.setAttribute(
+      'aria-label',
+      stateTags.length ? `${baseName}（${stateTags.join('・')}）` : baseName
+    );
   }
 }
 
@@ -533,9 +570,10 @@ function updateF0Display() {
   if (el.f0Readout) el.f0Readout.textContent = txt;
 }
 
-function evaluateSnapshot(slot) {
+function evaluateSnapshot(slot, voiceType = state.voiceType) {
   if (!slot) return null;
-  const tract = computeVocalTract(slot.params, slot.voiceType);
+  const vt = voiceType || state.voiceType;
+  const tract = computeVocalTract(slot.params, vt);
   const tf = computeTransferFunction(tract.sections, {
     includeLosses: true,
     includeRadiation: state.includeRadiation,
@@ -546,7 +584,7 @@ function evaluateSnapshot(slot) {
   });
   const formants = extractFormants(tf.freqs, tf.huMag, {
     maxFormants: 4,
-    voiceType: slot.voiceType,
+    voiceType: vt,
   });
   return {
     tract,
@@ -554,6 +592,61 @@ function evaluateSnapshot(slot) {
     formants,
     f1f2: formants[0] && formants[1] ? { f1: formants[0].freq, f2: formants[1].freq } : null,
   };
+}
+
+function getCachedSlotSnapshot(key, slot) {
+  const entry = abSnapshotCache[key];
+  if (!slot) {
+    entry.slot = null;
+    entry.snap = null;
+    return null;
+  }
+  if (
+    entry.slot === slot &&
+    entry.voiceType === state.voiceType &&
+    entry.includeRadiation === state.includeRadiation &&
+    entry.radiationModel === state.radiationModel
+  ) {
+    return entry.snap;
+  }
+  const snap = evaluateSnapshot(slot, state.voiceType);
+  entry.slot = slot;
+  entry.voiceType = state.voiceType;
+  entry.includeRadiation = state.includeRadiation;
+  entry.radiationModel = state.radiationModel;
+  entry.snap = snap;
+  return snap;
+}
+
+function clearABSnapshotCache() {
+  for (const key of ['A', 'B']) {
+    abSnapshotCache[key].slot = null;
+    abSnapshotCache[key].snap = null;
+  }
+}
+
+function rebindSlotToVoiceType(slot, voiceType) {
+  if (!slot || slot.voiceType === voiceType) return slot;
+  const voice = VOICE_TYPES[voiceType] || VOICE_TYPES.male;
+  const params = sanitizeParams(slot.params);
+  const f0Clamped = Math.max(
+    voice.f0Min,
+    Math.min(voice.f0Max, Number.isFinite(slot.f0) ? slot.f0 : voice.f0Default)
+  );
+  const nextSlot = {
+    ...slot,
+    params,
+    voiceType,
+    f0: f0Clamped,
+  };
+  const snap = evaluateSnapshot(nextSlot, voiceType);
+  if (snap && snap.f1f2) {
+    const nearest = findNearestVowel(snap.f1f2.f1, snap.f1f2.f2, voiceType, 'all');
+    if (nearest) {
+      nextSlot.shortLabel = shortVowelLabel(nearest.vowel);
+    }
+  }
+  return nextSlot;
 }
 
 function recomputeAndRender({ deferSensitivity = false, immediateAudio = false, trackContinuity = false } = {}) {
@@ -607,24 +700,25 @@ function recomputeAndRender({ deferSensitivity = false, immediateAudio = false, 
     }, immediateAudio);
   }
 
-  // 感度と助言の更新（ドラッグ中は軽く間引く）
+  // 感度と助言の更新（ドラッグ中は aria-live の助言を更新せず、終了時だけ更新する）
   if (sensTimer) {
     clearTimeout(sensTimer);
     sensTimer = null;
   }
   const needSens = state.showSensitivities || Boolean(state.targetVowelId);
-  if (needSens && curF1 && curF2) {
-    if (deferSensitivity) {
-      renderAllCanvases();
+  if (deferSensitivity) {
+    renderAllCanvases();
+    if (state.showSensitivities && curF1 && curF2) {
       sensTimer = setTimeout(() => {
         sensTimer = null;
-        runSensitivityAndCoaching();
+        runSensitivityOnly();
         renderChartOnly();
       }, 65);
-    } else {
-      runSensitivityAndCoaching();
-      renderAllCanvases();
     }
+  } else if (needSens && curF1 && curF2) {
+    runSensitivityOnly();
+    updateCoachingUI();
+    renderAllCanvases();
   } else {
     state.sensitivities = [];
     updateCoachingUI();
@@ -634,12 +728,11 @@ function recomputeAndRender({ deferSensitivity = false, immediateAudio = false, 
   updateCompareUI();
 }
 
-function runSensitivityAndCoaching() {
+function runSensitivityOnly() {
   const curF1 = state.formants[0] ? state.formants[0].freq : null;
   const curF2 = state.formants[1] ? state.formants[1].freq : null;
   if (!curF1 || !curF2) {
     state.sensitivities = [];
-    updateCoachingUI();
     return;
   }
   state.sensitivities = computeFormantSensitivities(
@@ -653,7 +746,12 @@ function runSensitivityAndCoaching() {
       baseDf: SPECTRUM_DF,
     }
   );
-  updateCoachingUI();
+}
+
+function setAdvicePrimaryText(text) {
+  if (el.advicePrimary && el.advicePrimary.textContent !== text) {
+    el.advicePrimary.textContent = text;
+  }
 }
 
 function updateCoachingUI() {
@@ -664,7 +762,7 @@ function updateCoachingUI() {
 
   if (!target || !tref) {
     if (el.targetBadgeRow) el.targetBadgeRow.classList.add('hidden');
-    if (el.advicePrimary) el.advicePrimary.textContent = '下の母音を選ぶと近づけ方を表示します';
+    setAdvicePrimaryText('下の母音を選ぶと近づけ方を表示します');
     if (el.adviceSecondary) {
       el.adviceSecondary.textContent = '';
       el.adviceSecondary.classList.add('hidden');
@@ -677,27 +775,25 @@ function updateCoachingUI() {
   if (el.targetBadgeText) el.targetBadgeText.textContent = `目標 ${targetLbl}`;
 
   if (!curF1 || !curF2) {
-    if (el.advicePrimary) el.advicePrimary.textContent = '狭めを少し緩めてください';
+    setAdvicePrimaryText('狭めを少し緩めてください');
     if (el.adviceSecondary) el.adviceSecondary.classList.add('hidden');
     return;
   }
 
   const rec = recommendAdjustments({ f1: curF1, f2: curF2 }, tref, state.sensitivities);
   if (rec.isClose) {
-    if (el.advicePrimary) el.advicePrimary.textContent = `目標 ${targetLbl} にほぼ一致しています`;
+    setAdvicePrimaryText(`目標 ${targetLbl} にほぼ一致しています`);
     if (el.adviceSecondary) el.adviceSecondary.classList.add('hidden');
     return;
   }
 
   if (!rec.suggestions.length) {
-    if (el.advicePrimary) el.advicePrimary.textContent = '別の部位を少し動かしてみてください';
+    setAdvicePrimaryText('別の部位を少し動かしてみてください');
     if (el.adviceSecondary) el.adviceSecondary.classList.add('hidden');
     return;
   }
 
-  if (el.advicePrimary) {
-    el.advicePrimary.textContent = rec.suggestions[0].instruction;
-  }
+  setAdvicePrimaryText(rec.suggestions[0].instruction);
   if (el.adviceSecondary) {
     if (rec.suggestions[1]) {
       el.adviceSecondary.textContent = `次に：${rec.suggestions[1].instruction}`;
@@ -712,8 +808,8 @@ function updateCoachingUI() {
 function getABSnapshots() {
   if (!state.showAB) return { snapA: null, snapB: null };
   return {
-    snapA: evaluateSnapshot(state.slotA),
-    snapB: evaluateSnapshot(state.slotB),
+    snapA: getCachedSlotSnapshot('A', state.slotA),
+    snapB: getCachedSlotSnapshot('B', state.slotB),
   };
 }
 
@@ -725,6 +821,7 @@ function renderTractOnly(preSnaps = null) {
     showAB: state.showAB,
     showLabels: state.showTractLabels,
     activeHandleId: state.activeHandleId,
+    focusedHandleId: state.focusedHandleId,
     showHandles: true,
   });
 }
@@ -816,6 +913,7 @@ function populateSlotBFromTargetVowel(vowelId) {
     openQuotient: state.openQuotient,
     spectralTilt: state.spectralTilt,
     shortLabel: shortVowelLabel(v),
+    targetVowelId: vowelId,
   };
   return true;
 }
@@ -888,7 +986,9 @@ function setVoiceType(voiceType, keepPreset = true) {
   if (!VOICE_TYPES[voiceType]) return;
   state.voiceType = voiceType;
   document.querySelectorAll('[data-voice]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.voice === voiceType);
+    const active = btn.dataset.voice === voiceType;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
   configureF0ForVoice(voiceType, false);
   buildPresetChips();
@@ -898,7 +998,19 @@ function setVoiceType(voiceType, keepPreset = true) {
     syncSliderInputsFromState();
     updateSelectedVowelNote(getVowelById(state.activePresetId));
   }
-  if (state.showAB && state.targetVowelId) {
+  // 声種切替時は保存済み A/B を現在の声種で再計算して縮尺とフォルマントを揃える
+  if (state.slotA) {
+    state.slotA = rebindSlotToVoiceType(state.slotA, voiceType);
+  }
+  if (state.slotB) {
+    if (state.slotB.targetVowelId && getVowelById(state.slotB.targetVowelId)?.formants[voiceType]) {
+      populateSlotBFromTargetVowel(state.slotB.targetVowelId);
+    } else if (state.showAB && state.targetVowelId && getVowelById(state.targetVowelId)?.formants[voiceType]) {
+      populateSlotBFromTargetVowel(state.targetVowelId);
+    } else {
+      state.slotB = rebindSlotToVoiceType(state.slotB, voiceType);
+    }
+  } else if (state.showAB && state.targetVowelId) {
     populateSlotBFromTargetVowel(state.targetVowelId);
   }
   recomputeAndRender({ immediateAudio: true, trackContinuity: false });
@@ -1406,7 +1518,6 @@ async function processVoiceBuffer(samples, sampleRate, sourceLabel = '音声') {
   });
 
   state.voiceAnalysis = analysis;
-  state.voiceEstimation = null;
 
   if (el.clearVoiceBtn) el.clearVoiceBtn.classList.remove('hidden');
   if (el.clearVoiceQuickBtn) el.clearVoiceQuickBtn.classList.remove('hidden');
@@ -1456,8 +1567,6 @@ async function processVoiceBuffer(samples, sampleRate, sourceLabel = '音声') {
 
   if (!est || myTaskId !== state.voiceTaskId) return;
 
-  state.voiceEstimation = est;
-
   const voice = VOICE_TYPES[state.voiceType];
   state.params = sanitizeParams(est.params);
   if (Number.isFinite(rep.f0)) {
@@ -1502,7 +1611,6 @@ async function processVoiceBuffer(samples, sampleRate, sourceLabel = '音声') {
 function clearVoiceAnalysisUI() {
   state.voiceTaskId++;
   state.voiceAnalysis = null;
-  state.voiceEstimation = null;
   state.lastVoiceRaw = null;
   if (el.clearVoiceBtn) el.clearVoiceBtn.classList.add('hidden');
   if (el.clearVoiceQuickBtn) el.clearVoiceQuickBtn.classList.add('hidden');
@@ -1548,6 +1656,30 @@ function scheduleCanvasRedraw() {
   });
 }
 
+function watchDevicePixelRatio() {
+  if (typeof window.matchMedia !== 'function') return;
+  const register = () => {
+    const dpr = window.devicePixelRatio || 1;
+    const mq = window.matchMedia(`(resolution: ${dpr}dppx)`);
+    dprMediaQuery = mq;
+    const onChange = () => {
+      if (typeof mq.removeEventListener === 'function') {
+        mq.removeEventListener('change', onChange);
+      } else if (typeof mq.removeListener === 'function') {
+        mq.removeListener(onChange);
+      }
+      scheduleCanvasRedraw();
+      register();
+    };
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange, { once: true });
+    } else if (typeof mq.addListener === 'function') {
+      mq.addListener(onChange);
+    }
+  };
+  register();
+}
+
 function setupResizeObservers() {
   if (typeof ResizeObserver === 'function') {
     const ro = new ResizeObserver(() => scheduleCanvasRedraw());
@@ -1561,10 +1693,11 @@ function setupResizeObservers() {
   } else {
     window.addEventListener('resize', scheduleCanvasRedraw);
   }
+  watchDevicePixelRatio();
 }
 
 function bindEvents() {
-  // 声道図上の直接操作つまみ（Pointer Events + rAF 更新）
+  // 声道図上の直接操作つまみ（Pointer Events + キーボード + rAF 更新）
   attachTractInteraction(el.tractCanvas, {
     getContext: () => {
       if (!state.tractRenderData) return null;
@@ -1575,6 +1708,10 @@ function bindEvents() {
     },
     onActiveChange: (handleId) => {
       state.activeHandleId = handleId;
+      renderTractOnly();
+    },
+    onFocusChange: (handleId) => {
+      state.focusedHandleId = handleId;
       renderTractOnly();
     },
     onDragFrame: (patch) => {
@@ -1588,13 +1725,21 @@ function bindEvents() {
     onDragEnd: () => {
       recomputeAndRender({ deferSensitivity: false, immediateAudio: true, trackContinuity: true });
     },
+    onKeyStep: (patch) => {
+      Object.assign(state.params, patch);
+      state.activePresetId = '';
+      state.activeSlot = null;
+      syncSliderInputsFromState();
+      updatePresetChipHighlights();
+      recomputeAndRender({ deferSensitivity: false, immediateAudio: true, trackContinuity: true });
+    },
     onResetHandle: (patch) => {
       Object.assign(state.params, patch);
       state.activePresetId = '';
       state.activeSlot = null;
       syncSliderInputsFromState();
       updatePresetChipHighlights();
-      recomputeAndRender({ immediateAudio: true, trackContinuity: true });
+      recomputeAndRender({ deferSensitivity: false, immediateAudio: true, trackContinuity: true });
     },
   });
 
@@ -1759,6 +1904,7 @@ function bindEvents() {
       state.slotB = null;
       state.activeSlot = null;
       state.showAB = false;
+      clearABSnapshotCache();
       updateCompareUI();
       renderAllCanvases();
     });

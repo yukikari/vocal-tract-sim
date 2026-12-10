@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   PARAM_KEYS,
@@ -11,15 +12,23 @@ import {
   buildAnatomyGeometry,
   computeJawAngle,
   getTractViewBox,
+  interpolateLowerWallY,
+  samplePathPoints,
 } from '../js/anatomy.js';
 import {
   HANDLE_SPECS,
   applyHandleDrag,
+  applyHandleKeyStep,
   computeHandles,
   computeTractViewport,
   getHandleResetPatch,
   hitTestHandles,
 } from '../js/tractInteraction.js';
+import { FALLBACK_PRESETS } from '../js/presets.js';
+
+const PRESETS_JSON = JSON.parse(
+  readFileSync(new URL('../js/presets.json', import.meta.url), 'utf8')
+);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -73,6 +82,7 @@ test('解剖ジオメトリは全パラメータ範囲で有限かつ舌が外�
       assertCommandsFinite(geom.nasalCavity, 'nasalCavity');
       assertCommandsFinite(geom.hardPalateMaxilla, 'hardPalateMaxilla');
       assertCommandsFinite(geom.mandible, 'mandible');
+      assertCommandsFinite(geom.lowerGum, 'lowerGum');
       assertCommandsFinite(geom.upperIncisor, 'upperIncisor');
       assertCommandsFinite(geom.lowerIncisor, 'lowerIncisor');
       assertCommandsFinite(geom.epiglottis, 'epiglottis');
@@ -223,4 +233,119 @@ test('つまみは見た目 14〜18px・当たり判定 44px 以上で、ドラ�
   assert.deepEqual(getHandleResetPatch('jaw'), { jawOpen: 0 });
   assert.deepEqual(getHandleResetPatch('tip'), { tongueTipHeight: 0 });
   assert.deepEqual(getHandleResetPatch('larynx'), { larynxHeight: 0 });
+});
+
+test('初期表示（ja_a）および顎閉を含む各状態で下の前歯の上端が声道の下側の壁より上に出ない', () => {
+  const cases = [
+    { label: 'male ja_a (presets.json)', voiceType: 'male', params: PRESETS_JSON.male.ja_a },
+    { label: 'female ja_a (presets.json)', voiceType: 'female', params: PRESETS_JSON.female.ja_a },
+    { label: 'male ja_a (fallback)', voiceType: 'male', params: FALLBACK_PRESETS.male.ja_a },
+    { label: 'female ja_a (fallback)', voiceType: 'female', params: FALLBACK_PRESETS.female.ja_a },
+    { label: 'male jawClosed neutral', voiceType: 'male', params: { jawOpen: -1 } },
+    { label: 'female jawClosed neutral', voiceType: 'female', params: { jawOpen: -1 } },
+    { label: 'male jawClosed lipOpen+1', voiceType: 'male', params: { jawOpen: -1, lipOpen: 1 } },
+    { label: 'female jawClosed lipOpen+1', voiceType: 'female', params: { jawOpen: -1, lipOpen: 1 } },
+    { label: 'male jawClosed lipOpen-1 tip+1', voiceType: 'male', params: { jawOpen: -1, lipOpen: -1, tongueTipHeight: 1 } },
+    { label: 'male jawClosed tip-1 lipOpen+1', voiceType: 'male', params: { jawOpen: -1, tongueTipHeight: -1, lipOpen: 1 } },
+    { label: 'male jawOpen+1 lipOpen+1', voiceType: 'male', params: { jawOpen: 1, lipOpen: 1, tongueHeight: -1 } },
+  ];
+
+  for (const voiceType of ['male', 'female']) {
+    for (const [id, params] of Object.entries(PRESETS_JSON[voiceType])) {
+      cases.push({ label: `${voiceType} ${id}`, voiceType, params });
+    }
+  }
+
+  for (const c of cases) {
+    const tract = computeVocalTract(c.params, c.voiceType);
+    const geom = buildAnatomyGeometry(tract);
+    const incisorPts = samplePathPoints(geom.lowerIncisor, 16);
+    assert.ok(incisorPts.length >= 33, `${c.label}: 下の前歯輪郭がサンプリングできること`);
+    for (const pt of incisorPts) {
+      const wallY = interpolateLowerWallY(geom.innerWallPts, pt.x);
+      assert.ok(
+        pt.y <= wallY + 1e-6,
+        `${c.label}: 下の前歯の点 (${pt.x.toFixed(3)}, ${pt.y.toFixed(3)}) が下側の壁 y=${wallY.toFixed(3)} より上に出た`
+      );
+    }
+    assertCommandsFinite(geom.lowerGum, `${c.label} lowerGum`);
+  }
+});
+
+test('近接つまみの当たり半径縮小・唇ドラッグ逆算・顎回転中心統一・キーボード操作が正しく動く', () => {
+  // 1. 中心間 16px の2つまみは当たり半径が半分（8px）に縮み重ならない
+  const closePair = [
+    { id: 'tongue', px: 100, py: 100, hitRadiusPx: 25 },
+    { id: 'tip', px: 116, py: 100, hitRadiusPx: 22 },
+  ];
+  assert.equal(hitTestHandles(closePair, 107, 100)?.id, 'tongue');
+  assert.equal(hitTestHandles(closePair, 109, 100)?.id, 'tip');
+  assert.equal(hitTestHandles(closePair, 100, 110), null);
+
+  // 実ジオメトリ（小画面＋前高舌）でも全ペアの当たり半径和 <= 中心間距離
+  const tightTract = computeVocalTract({ tongueFrontBack: 1, tongueHeight: 1, tongueTipHeight: 0 }, 'female');
+  const tightGeom = buildAnatomyGeometry(tightTract);
+  const tightVp = computeTractViewport(260, 240, getTractViewBox('female'));
+  const tightHandles = computeHandles(tightTract, tightGeom, tightVp);
+  for (let i = 0; i < tightHandles.length; i++) {
+    for (let j = i + 1; j < tightHandles.length; j++) {
+      const dist = Math.hypot(tightHandles[i].px - tightHandles[j].px, tightHandles[i].py - tightHandles[j].py);
+      assert.ok(
+        tightHandles[i].hitRadiusPx + tightHandles[j].hitRadiusPx <= dist + 1e-9,
+        `${tightHandles[i].id} と ${tightHandles[j].id} の当たり判定が重なっている`
+      );
+    }
+  }
+
+  // 2. 唇つまみのドラッグ逆算は正側・負側とも実際の唇位置と一致し、ガイド枠も実可動域と一致する
+  const neutral = createNeutralParams();
+  const baseTract = computeVocalTract(neutral, 'male');
+  const baseGeom = buildAnatomyGeometry(baseTract);
+  const vp = computeTractViewport(390, 360, getTractViewBox('male'));
+  const baseHandles = computeHandles(baseTract, baseGeom, vp);
+  const lipH = baseHandles.find((h) => h.id === 'lip');
+
+  const posPatch = applyHandleDrag(
+    'lip',
+    { startParams: neutral, startPointerCm: { x: lipH.cmX, y: lipH.cmY } },
+    { x: lipH.cmX - 0.56, y: lipH.cmY - 0.475 },
+    baseGeom
+  );
+  const posGeom = buildAnatomyGeometry(computeVocalTract({ ...neutral, ...posPatch }, 'male'));
+  assert.ok(Math.abs(posGeom.handlesMeta.lipHandle.x - (lipH.cmX - 0.56)) < 1e-6);
+  assert.ok(Math.abs(posGeom.handlesMeta.lipHandle.y - (lipH.cmY - 0.475)) < 1e-6);
+
+  const negPatch = applyHandleDrag(
+    'lip',
+    { startParams: neutral, startPointerCm: { x: lipH.cmX, y: lipH.cmY } },
+    { x: lipH.cmX + 0.285, y: lipH.cmY + 0.575 },
+    baseGeom
+  );
+  const negGeom = buildAnatomyGeometry(computeVocalTract({ ...neutral, ...negPatch }, 'male'));
+  assert.ok(Math.abs(negGeom.handlesMeta.lipHandle.x - (lipH.cmX + 0.285)) < 1e-6);
+  assert.ok(Math.abs(negGeom.handlesMeta.lipHandle.y - (lipH.cmY + 0.575)) < 1e-6);
+
+  const lipProtrMax = buildAnatomyGeometry(computeVocalTract({ lipProtrusion: 1 }, 'male')).handlesMeta.lipHandle.x;
+  const lipProtrMin = buildAnatomyGeometry(computeVocalTract({ lipProtrusion: -1 }, 'male')).handlesMeta.lipHandle.x;
+  const lipOpenMax = buildAnatomyGeometry(computeVocalTract({ lipOpen: 1 }, 'male')).handlesMeta.lipHandle.y;
+  const lipOpenMin = buildAnatomyGeometry(computeVocalTract({ lipOpen: -1 }, 'male')).handlesMeta.lipHandle.y;
+  assert.ok(Math.abs(lipH.guide.xLeftCm - lipProtrMax) < 1e-6);
+  assert.ok(Math.abs(lipH.guide.xRightCm - lipProtrMin) < 1e-6);
+  assert.ok(Math.abs(lipH.guide.yBotCm - lipOpenMax) < 1e-6);
+  assert.ok(Math.abs(lipH.guide.yTopCm - lipOpenMin) < 1e-6);
+
+  // 3. 顎ガイド円弧の回転中心は chinShiftY が発生しても anatomy.tmj に一致する
+  const shiftedTract = computeVocalTract({ jawOpen: -1, lipOpen: 1 }, 'male');
+  const shiftedGeom = buildAnatomyGeometry(shiftedTract);
+  const shiftedHandles = computeHandles(shiftedTract, shiftedGeom, vp);
+  const jawH = shiftedHandles.find((h) => h.id === 'jaw');
+  assert.equal(jawH.guide.centerCm.x, shiftedGeom.tmj.x);
+  assert.equal(jawH.guide.centerCm.y, shiftedGeom.tmj.y);
+
+  // 4. キーボード操作ステップ（±0.05・[-1, 1] クランプ）
+  assert.deepEqual(applyHandleKeyStep('tongue', 'ArrowLeft', neutral), { tongueFrontBack: 0.05 });
+  assert.deepEqual(applyHandleKeyStep('tongue', 'ArrowDown', neutral), { tongueHeight: -0.05 });
+  assert.deepEqual(applyHandleKeyStep('jaw', 'ArrowDown', { jawOpen: 0.98 }), { jawOpen: 1 });
+  assert.deepEqual(applyHandleKeyStep('lip', 'ArrowUp', neutral), { lipOpen: -0.05 });
+  assert.deepEqual(applyHandleKeyStep('larynx', 'ArrowUp', neutral), { larynxHeight: 0.05 });
 });

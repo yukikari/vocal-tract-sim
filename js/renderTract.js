@@ -57,6 +57,7 @@ function getColors() {
     tongueStroke: get('--tract-tongue-stroke', '#b33358'),
     lipFill: get('--tract-lip', '#e59aa5'),
     lipStroke: get('--tract-lip-stroke', '#a65061'),
+    gumFill: get('--tract-gum', '#e9b1ba'),
     toothFill: get('--tract-tooth', '#fffefb'),
     toothStroke: get('--tract-tooth-stroke', '#939fae'),
     vocalFold: get('--tract-vocalfold', '#d85070'),
@@ -161,7 +162,33 @@ function resolveLabelStack(labels, minGapPx, minY, maxY) {
 }
 
 /**
- * アクティブなつまみの可動方向ガイド（薄い弧・矢印）と値ピルを描画する。
+ * ガイド矢印の先に小さな方向ラベルを描く。
+ */
+function drawGuideLabel(ctx, text, cx, cy, colors, w, h) {
+  if (!text) return null;
+  ctx.save();
+  ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+  const tw = ctx.measureText(text).width;
+  const boxW = tw + 8;
+  const boxH = 15;
+  const bx = Math.max(boxW * 0.5 + 4, Math.min(w - boxW * 0.5 - 4, cx));
+  const by = Math.max(boxH * 0.5 + 4, Math.min(h - boxH * 0.5 - 4, cy));
+
+  roundRectPath(ctx, bx - boxW * 0.5, by - boxH * 0.5, boxW, boxH, 4);
+  ctx.fillStyle = colors.bg;
+  ctx.globalAlpha = 0.88;
+  ctx.fill();
+  ctx.globalAlpha = 0.95;
+  ctx.fillStyle = colors.accent;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, bx, by + 0.5);
+  ctx.restore();
+  return { x0: bx - boxW * 0.5, y0: by - boxH * 0.5, x1: bx + boxW * 0.5, y1: by + boxH * 0.5 };
+}
+
+/**
+ * アクティブなつまみの可動方向ガイド（薄い弧・矢印・方向ラベル）と値ピルを描画する。
  */
 function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
   const g = handle.guide;
@@ -170,6 +197,7 @@ function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
   ctx.save();
   const guideStroke = colors.accent;
   const { toX, toY } = vp;
+  const guideLabelRects = [];
 
   if (g.type === 'arc') {
     const steps = 18;
@@ -192,14 +220,41 @@ function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 両端に小さな矢印
+    // 両端に小さな矢印と方向ラベル
     const p0 = pts[0];
     const p1 = pts[1];
     const pLast = pts[pts.length - 1];
     const pPrev = pts[pts.length - 2];
+    const angStart = Math.atan2(p0.py - p1.py, p0.px - p1.px);
+    const angEnd = Math.atan2(pLast.py - pPrev.py, pLast.px - pPrev.px);
     ctx.globalAlpha = 0.65;
-    drawArrowHead(ctx, p0.px, p0.py, Math.atan2(p0.py - p1.py, p0.px - p1.px), 6.5, guideStroke);
-    drawArrowHead(ctx, pLast.px, pLast.py, Math.atan2(pLast.py - pPrev.py, pLast.px - pPrev.px), 6.5, guideStroke);
+    drawArrowHead(ctx, p0.px, p0.py, angStart, 6.5, guideStroke);
+    drawArrowHead(ctx, pLast.px, pLast.py, angEnd, 6.5, guideStroke);
+
+    if (g.lowLabel) {
+      const r = drawGuideLabel(
+        ctx,
+        g.lowLabel,
+        p0.px + Math.cos(angStart) * 14,
+        p0.py + Math.sin(angStart) * 14,
+        colors,
+        w,
+        h
+      );
+      if (r) guideLabelRects.push(r);
+    }
+    if (g.highLabel) {
+      const r = drawGuideLabel(
+        ctx,
+        g.highLabel,
+        pLast.px + Math.cos(angEnd) * 14,
+        pLast.py + Math.sin(angEnd) * 14,
+        colors,
+        w,
+        h
+      );
+      if (r) guideLabelRects.push(r);
+    }
 
     // 顎関節からのごく薄い半径線
     ctx.globalAlpha = 0.18;
@@ -211,17 +266,17 @@ function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
     ctx.stroke();
     ctx.setLineDash([]);
   } else if (g.type === 'cross2d') {
-    const xL = toX(g.xLeftCm);
-    const xR = toX(g.xRightCm);
-    const yT = toY(g.yTopCm);
-    const yB = toY(g.yBotCm);
+    const xL = Math.min(toX(g.xLeftCm), toX(g.xRightCm));
+    const xR = Math.max(toX(g.xLeftCm), toX(g.xRightCm));
+    const yT = Math.min(toY(g.yTopCm), toY(g.yBotCm));
+    const yB = Math.max(toY(g.yTopCm), toY(g.yBotCm));
 
     // 淡い可動範囲枠
     ctx.strokeStyle = guideStroke;
     ctx.fillStyle = colors.accentSoft;
     ctx.globalAlpha = 0.24;
     ctx.lineWidth = 1;
-    roundRectPath(ctx, Math.min(xL, xR), Math.min(yT, yB), Math.abs(xR - xL), Math.abs(yB - yT), 8);
+    roundRectPath(ctx, xL, yT, Math.max(2, xR - xL), Math.max(2, yB - yT), 8);
     ctx.fill();
     ctx.globalAlpha = 0.35;
     ctx.setLineDash([3, 3]);
@@ -243,6 +298,26 @@ function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
     if (xR - handle.px > 10) drawArrowHead(ctx, xR, handle.py, 0, 6, guideStroke);
     if (handle.py - yT > 10) drawArrowHead(ctx, handle.px, yT, -Math.PI / 2, 6, guideStroke);
     if (yB - handle.py > 10) drawArrowHead(ctx, handle.px, yB, Math.PI / 2, 6, guideStroke);
+
+    ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    if (g.leftLabel) {
+      const lw = ctx.measureText(g.leftLabel).width + 8;
+      const r = drawGuideLabel(ctx, g.leftLabel, xL - lw * 0.5 - 4, handle.py, colors, w, h);
+      if (r) guideLabelRects.push(r);
+    }
+    if (g.rightLabel) {
+      const rw = ctx.measureText(g.rightLabel).width + 8;
+      const r = drawGuideLabel(ctx, g.rightLabel, xR + rw * 0.5 + 4, handle.py, colors, w, h);
+      if (r) guideLabelRects.push(r);
+    }
+    if (g.topLabel) {
+      const r = drawGuideLabel(ctx, g.topLabel, handle.px, yT - 11, colors, w, h);
+      if (r) guideLabelRects.push(r);
+    }
+    if (g.bottomLabel) {
+      const r = drawGuideLabel(ctx, g.bottomLabel, handle.px, yB + 11, colors, w, h);
+      if (r) guideLabelRects.push(r);
+    }
   } else if (g.type === 'line1d') {
     const x0 = toX(g.x0Cm);
     const y0 = toY(g.y0Cm);
@@ -263,21 +338,62 @@ function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
     const ang01 = Math.atan2(y1 - y0, x1 - x0);
     drawArrowHead(ctx, x1, y1, ang01, 6.5, guideStroke);
     drawArrowHead(ctx, x0, y0, ang01 + Math.PI, 6.5, guideStroke);
+
+    if (g.endLabel) {
+      const r = drawGuideLabel(
+        ctx,
+        g.endLabel,
+        x1 + Math.cos(ang01) * 13,
+        y1 + Math.sin(ang01) * 13,
+        colors,
+        w,
+        h
+      );
+      if (r) guideLabelRects.push(r);
+    }
+    if (g.startLabel) {
+      const r = drawGuideLabel(
+        ctx,
+        g.startLabel,
+        x0 - Math.cos(ang01) * 13,
+        y0 - Math.sin(ang01) * 13,
+        colors,
+        w,
+        h
+      );
+      if (r) guideLabelRects.push(r);
+    }
   }
 
-  // パラメータ名・値の小さなピル（指で隠れないようつまみの上側へ配置）
+  // パラメータ名・値の小さなピル（指や方向ラベルと重ならない位置へ配置）
   if (handle.readout) {
     ctx.globalAlpha = 1;
     ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
     const textW = ctx.measureText(handle.readout).width;
     const pillW = textW + 16;
     const pillH = 24;
-    let cx = handle.px;
-    let cy = handle.py - 32;
-    if (cy - pillH * 0.5 < 6) {
-      cy = handle.py + 32;
+    let cx = Math.max(pillW * 0.5 + 8, Math.min(w - pillW * 0.5 - 8, handle.px));
+    let cy = handle.py - 34;
+
+    const overlapsGuideLabel = (testCy) => {
+      const rx0 = cx - pillW * 0.5 - 2;
+      const rx1 = cx + pillW * 0.5 + 2;
+      const ry0 = testCy - pillH * 0.5 - 2;
+      const ry1 = testCy + pillH * 0.5 + 2;
+      return guideLabelRects.some((r) => !(rx1 < r.x0 || rx0 > r.x1 || ry1 < r.y0 || ry0 > r.y1));
+    };
+
+    if (overlapsGuideLabel(cy)) {
+      const minTop = guideLabelRects.reduce((m, r) => Math.min(m, r.y0), cy);
+      if (minTop - pillH * 0.5 - 4 >= 6) {
+        cy = minTop - pillH * 0.5 - 4;
+      } else {
+        cy = handle.py + 34;
+      }
     }
-    cx = Math.max(pillW * 0.5 + 8, Math.min(w - pillW * 0.5 - 8, cx));
+    if (cy - pillH * 0.5 < 6) {
+      cy = handle.py + 34;
+    }
     cy = Math.max(pillH * 0.5 + 6, Math.min(h - pillH * 0.5 - 6, cy));
 
     roundRectPath(ctx, cx - pillW * 0.5, cy - pillH * 0.5, pillW, pillH, 12);
@@ -310,6 +426,7 @@ export function renderVocalTract(canvas, tract, options = {}) {
     showAB = false,
     showLabels = false,
     activeHandleId = null,
+    focusedHandleId = null,
     showHandles = true,
   } = options;
 
@@ -481,6 +598,17 @@ export function renderVocalTract(canvas, tract, options = {}) {
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+
+  // =========================================================================
+  // 7.5. 下歯肉（下顎歯槽頂〜下側の壁 sec33-36。空気より後・前歯より前に描画）
+  // =========================================================================
+  if (anatomy.lowerGum) {
+    ctx.save();
+    traceCommands(ctx, anatomy.lowerGum, vp, true);
+    ctx.fillStyle = colors.gumFill;
+    ctx.fill();
+    ctx.restore();
+  }
 
   // =========================================================================
   // 8. 舌骨・甲状軟骨・喉頭蓋（喉頭の解剖構造）
@@ -827,14 +955,16 @@ export function renderVocalTract(canvas, tract, options = {}) {
   const handles = computeHandles(tract, anatomy, vp);
 
   if (showHandles) {
-    const activeHandle = activeHandleId ? handles.find((item) => item.id === activeHandleId) : null;
-    if (activeHandle) {
-      drawActiveGuideAndReadout(ctx, activeHandle, vp, colors, w, h);
+    const guideHandleId = activeHandleId || focusedHandleId;
+    const guideHandle = guideHandleId ? handles.find((item) => item.id === guideHandleId) : null;
+    if (guideHandle) {
+      drawActiveGuideAndReadout(ctx, guideHandle, vp, colors, w, h);
     }
 
     for (const item of handles) {
       const isActive = item.id === activeHandleId;
-      const r = isActive ? item.radiusPx + 2 : item.radiusPx;
+      const isFocused = item.id === focusedHandleId;
+      const r = isActive ? item.radiusPx + 2 : isFocused ? item.radiusPx + 1 : item.radiusPx;
 
       ctx.save();
       if (isActive) {
@@ -843,6 +973,20 @@ export function renderVocalTract(canvas, tract, options = {}) {
         ctx.beginPath();
         ctx.arc(item.px, item.py, r + 6, 0, Math.PI * 2);
         ctx.fill();
+      } else if (isFocused) {
+        // キーボード選択中のフォーカスリング
+        ctx.fillStyle = colors.accentSoft;
+        ctx.beginPath();
+        ctx.arc(item.px, item.py, r + 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = colors.text;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        ctx.arc(item.px, item.py, r + 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
       // 控えめなドロップシャドウ付き丸つまみ（見た目 14〜18px、当たり判定 44px+）
@@ -852,7 +996,7 @@ export function renderVocalTract(canvas, tract, options = {}) {
 
       ctx.fillStyle = isActive ? colors.accent : colors.surface;
       ctx.strokeStyle = isActive ? colors.surface : colors.accent;
-      ctx.lineWidth = isActive ? 2.4 : 2.2;
+      ctx.lineWidth = isActive ? 2.4 : isFocused ? 2.6 : 2.2;
       ctx.beginPath();
       ctx.arc(item.px, item.py, r, 0, Math.PI * 2);
       ctx.fill();

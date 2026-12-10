@@ -77,6 +77,127 @@ export function rotateAroundTmj(x, y, jawAngle, lScale = 1.0) {
 }
 
 /**
+ * ベジェコマンド列上の点を等間隔パラメータでサンプリングする。
+ */
+export function samplePathPoints(cmds, stepsPerCurve = 16) {
+  const pts = [];
+  let curX = 0;
+  let curY = 0;
+  let startX = 0;
+  let startY = 0;
+  for (const c of cmds) {
+    if (c.op === 'M') {
+      curX = c.x;
+      curY = c.y;
+      startX = c.x;
+      startY = c.y;
+      pts.push({ x: curX, y: curY });
+    } else if (c.op === 'L') {
+      for (let k = 1; k <= stepsPerCurve; k++) {
+        const t = k / stepsPerCurve;
+        pts.push({
+          x: curX + (c.x - curX) * t,
+          y: curY + (c.y - curY) * t,
+        });
+      }
+      curX = c.x;
+      curY = c.y;
+    } else if (c.op === 'Q') {
+      for (let k = 1; k <= stepsPerCurve; k++) {
+        const t = k / stepsPerCurve;
+        const mt = 1 - t;
+        pts.push({
+          x: mt * mt * curX + 2 * mt * t * c.cx + t * t * c.x,
+          y: mt * mt * curY + 2 * mt * t * c.cy + t * t * c.y,
+        });
+      }
+      curX = c.x;
+      curY = c.y;
+    } else if (c.op === 'C') {
+      for (let k = 1; k <= stepsPerCurve; k++) {
+        const t = k / stepsPerCurve;
+        const mt = 1 - t;
+        const mt2 = mt * mt;
+        const t2 = t * t;
+        pts.push({
+          x: mt2 * mt * curX + 3 * mt2 * t * c.c1x + 3 * mt * t2 * c.c2x + t2 * t * c.x,
+          y: mt2 * mt * curY + 3 * mt2 * t * c.c1y + 3 * mt * t2 * c.c2y + t2 * t * c.y,
+        });
+      }
+      curX = c.x;
+      curY = c.y;
+    } else if (c.op === 'Z') {
+      if (curX !== startX || curY !== startY) {
+        pts.push({ x: startX, y: startY });
+      }
+      curX = startX;
+      curY = startY;
+    }
+  }
+  return pts;
+}
+
+/**
+ * 口腔〜唇部の innerWallPts から、指定 x 座標における下側の壁の高さ y を線形補間する。
+ */
+export function interpolateLowerWallY(innerWallPts, x, startIdx = TRACT_INDICES.palateBack) {
+  const n = innerWallPts.length;
+  const from = Math.max(0, Math.min(n - 2, startIdx));
+  let minY = Infinity;
+  for (let i = from; i < n - 1; i++) {
+    const a = innerWallPts[i];
+    const b = innerWallPts[i + 1];
+    if ((a.x <= x && x <= b.x) || (b.x <= x && x <= a.x)) {
+      const dx = b.x - a.x;
+      const t = Math.abs(dx) < 1e-12 ? 0.5 : (x - a.x) / dx;
+      const y = a.y + t * (b.y - a.y);
+      if (y < minY) minY = y;
+    }
+  }
+  if (minY < Infinity) return minY;
+
+  let bestY = innerWallPts[n - 1].y;
+  let bestDx = Infinity;
+  for (let i = from; i < n; i++) {
+    const d = Math.abs(innerWallPts[i].x - x);
+    if (d < bestDx) {
+      bestDx = d;
+      bestY = innerWallPts[i].y;
+    }
+  }
+  return bestY;
+}
+
+/**
+ * renderTract.js の traceSmoothSpline と同じ中点2次ベジェ曲線をサンプリングする。
+ */
+function sampleLowerWallSplinePts(innerWallPts, startIdx = TRACT_INDICES.palateBack, subSteps = 6) {
+  const n = innerWallPts.length;
+  const from = Math.max(1, Math.min(n - 2, startIdx));
+  const out = [];
+  for (let i = from; i < n - 1; i++) {
+    const prev = innerWallPts[i - 1];
+    const cur = innerWallPts[i];
+    const next = innerWallPts[i + 1];
+    const m0x = 0.5 * (prev.x + cur.x);
+    const m0y = 0.5 * (prev.y + cur.y);
+    const m1x = 0.5 * (cur.x + next.x);
+    const m1y = 0.5 * (cur.y + next.y);
+    if (i === from) out.push({ x: m0x, y: m0y });
+    for (let k = 1; k <= subSteps; k++) {
+      const t = k / subSteps;
+      const mt = 1 - t;
+      out.push({
+        x: mt * mt * m0x + 2 * mt * t * cur.x + t * t * m1x,
+        y: mt * mt * m0y + 2 * mt * t * cur.y + t * t * m1y,
+      });
+    }
+  }
+  out.push({ x: innerWallPts[n - 1].x, y: innerWallPts[n - 1].y });
+  return out;
+}
+
+/**
  * ベジェコマンド配列の全制御点・端点に座標変換関数を適用する。
  * コマンド形式:
  *   { op: 'M', x, y }
@@ -521,13 +642,73 @@ export function buildAnatomyGeometry(tract) {
     { op: 'Z' },
   ];
 
-  // --- 4. 剛体回転する下顎骨（L字一続き）＋下の前歯 ---
-  const mandible = transformPathCommands(STATIC_ANATOMY_MALE.mandibleRef, rotMandPt);
-  const lowerIncisor = transformPathCommands(STATIC_ANATOMY_MALE.lowerIncisorRef, rotMandPt);
+  // --- 4. 声道壁点列と剛体回転する下顎骨（L字一続き）・下歯肉・下の前歯 ---
+  const outerWallPts = secs.map((s) => ({ x: s.outerX, y: s.outerY }));
+  const innerWallPts = secs.map((s) => ({ x: s.innerX, y: s.innerY }));
+  const lowerWallSplinePts = sampleLowerWallSplinePts(innerWallPts, TRACT_INDICES.palateBack, 6);
 
-  // 下前歯の背面 X（舌が突き抜けない境界の参照用）
-  const upperToothBackX = -7.26 * lScale;
-  const lowerToothBackPt = rotMandPt(-7.14, 7.65);
+  const mandible = transformPathCommands(STATIC_ANATOMY_MALE.mandibleRef, rotMandPt);
+  const rawLowerIncisor = transformPathCommands(STATIC_ANATOMY_MALE.lowerIncisorRef, rotMandPt);
+
+  // 前歯の上端が声道の下側の壁（innerWallPts / 中点スプライン）より上に出て空気内へ浮かないよう下げる
+  const rawLowerIncisorPts = samplePathPoints(rawLowerIncisor, 16);
+  const toothClearance = 0.015 * lScale;
+  let lowerIncisorDrop = 0;
+  for (const pt of rawLowerIncisorPts) {
+    const linearWallY = interpolateLowerWallY(innerWallPts, pt.x, TRACT_INDICES.palateBack);
+    const splineWallY = interpolateLowerWallY(lowerWallSplinePts, pt.x, 0);
+    const wallY = Math.min(linearWallY, splineWallY);
+    const excess = pt.y - (wallY - toothClearance);
+    if (excess > lowerIncisorDrop) lowerIncisorDrop = excess;
+  }
+  const lowerIncisor = lowerIncisorDrop > 0
+    ? transformPathCommands(rawLowerIncisor, (x, y) => ({ x, y: y - lowerIncisorDrop }))
+    : rawLowerIncisor;
+
+  // 下顎の歯槽頂から下側の壁 sec33-36 までを歯肉色で塗る多角形（空気より後・前歯より前に描画）
+  const p32 = innerWallPts[TRACT_INDICES.tongueTip - 1];
+  const p33 = innerWallPts[TRACT_INDICES.tongueTip];
+  const p34 = innerWallPts[TRACT_INDICES.alveolar];
+  const p35 = innerWallPts[TRACT_INDICES.alveolar + 1];
+  const p36 = innerWallPts[TRACT_INDICES.alveolar + 2];
+  const p37 = innerWallPts[TRACT_INDICES.alveolar + 3];
+  const midPt = (a, b) => ({ x: 0.5 * (a.x + b.x), y: 0.5 * (a.y + b.y) });
+  const m33_34 = midPt(p33, p34);
+  const m34_35 = midPt(p34, p35);
+  const m35_36 = midPt(p35, p36);
+  const s33 = {
+    x: 0.125 * p32.x + 0.75 * p33.x + 0.125 * p34.x,
+    y: 0.125 * p32.y + 0.75 * p33.y + 0.125 * p34.y,
+  };
+  const c33 = midPt(p33, m33_34);
+  const s36 = {
+    x: 0.125 * p35.x + 0.75 * p36.x + 0.125 * p37.x,
+    y: 0.125 * p35.y + 0.75 * p36.y + 0.125 * p37.y,
+  };
+  const c36 = midPt(m35_36, p36);
+
+  const alvFront = rotMandPt(-7.62, 7.52);
+  const alvBack = rotMandPt(-7.14, 7.46);
+  const gumFrontY = Math.min(
+    alvFront.y - 0.18 * lScale - lowerIncisorDrop * 0.5,
+    s36.y - 0.08 * lScale,
+    p35.y - 0.08 * lScale
+  );
+  const gumBackY = Math.min(
+    alvBack.y - 0.18 * lScale - lowerIncisorDrop * 0.5,
+    s33.y - 0.08 * lScale,
+    p34.y - 0.08 * lScale
+  );
+  const lowerGum = [
+    { op: 'M', x: s33.x, y: s33.y },
+    { op: 'Q', cx: c33.x, cy: c33.y, x: m33_34.x, y: m33_34.y },
+    { op: 'Q', cx: p34.x, cy: p34.y, x: m34_35.x, y: m34_35.y },
+    { op: 'Q', cx: p35.x, cy: p35.y, x: m35_36.x, y: m35_36.y },
+    { op: 'Q', cx: c36.x, cy: c36.y, x: s36.x, y: s36.y },
+    { op: 'L', x: alvFront.x, y: gumFrontY },
+    { op: 'L', x: alvBack.x, y: gumBackY },
+    { op: 'Z' },
+  ];
 
   // --- 5. 喉頭（舌骨・甲状軟骨・喉頭蓋・声帯・気管） ---
   const hyoid = {
@@ -625,24 +806,11 @@ export function buildAnatomyGeometry(tract) {
     halfHeight: 0.25 * lScale,
   };
 
-  // --- 6. 声道（空気）輪郭と舌（非交差保証付き） ---
-  const outerWallPts = secs.map((s) => ({ x: s.outerX, y: s.outerY }));
-  const innerWallPts = secs.map((s) => ({ x: s.innerX, y: s.innerY }));
-
-  // 舌の表面点列（secs[tongueRoot .. tongueTip]）
-  // 計算上すでに D_MIN_CM >= 0.05 保証済みだが、描画上も外壁・前歯を絶対に突き抜けないよう安全ガード
-  const toothGuardX = Math.max(upperToothBackX, lowerToothBackPt.x) + 0.06 * lScale;
+  // --- 6. 舌の表面点列（secs[tongueRoot .. tongueTip]） ---
   const tongueSurfacePts = [];
   for (let i = TRACT_INDICES.tongueRoot; i <= TRACT_INDICES.tongueTip; i++) {
     const s = secs[i];
-    const safeDist = Math.max(0.05, s.distanceCm);
-    let tx = s.outerX + safeDist * s.nx;
-    let ty = s.outerY + safeDist * s.ny;
-    // 歯の後方へ確実に収める
-    if (tx < toothGuardX) {
-      tx = toothGuardX;
-    }
-    tongueSurfacePts.push({ x: tx, y: ty });
+    tongueSurfacePts.push({ x: s.innerX, y: s.innerY });
   }
 
   const tipSurf = tongueSurfacePts[tongueSurfacePts.length - 1];
@@ -791,8 +959,10 @@ export function buildAnatomyGeometry(tract) {
     softPalate,
     cervicalVertebrae,
     mandible,
+    lowerGum,
     upperIncisor,
     lowerIncisor,
+    lowerIncisorDrop,
     hyoid,
     thyroidCartilage,
     epiglottis,
