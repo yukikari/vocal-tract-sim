@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>発声シミュレータ</title>
   <meta name="claude:search" content="正中矢状断の声道図上で顎・舌・唇・喉頭のつまみを直接動かし、母音図上の位置と合成音の変化を確かめる発声シミュレータ。日本語5母音・合唱IPA母音の目標設定、今と目標の比較、歌声の録音・読込による推定、詳細パネルでの伝達関数・数値スライダー・音源調整に対応。">
-  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/style.css?v=8505b3492f">
 </head>
 <body>
   <!-- 上部バー（1行固定：アプリ名・男声/女声・再生・録音） -->
@@ -329,6 +329,7 @@
     <div class="modal-body" id="sourcesContent"></div>
   </dialog>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="importmap" id="version-map">{"imports":{"./js/acoustics.js":"./js/acoustics.js?v=8505b3492f","./js/anatomy.js":"./js/anatomy.js?v=8505b3492f","./js/app.js":"./js/app.js?v=8505b3492f","./js/articulator.js":"./js/articulator.js?v=8505b3492f","./js/audio.js":"./js/audio.js?v=8505b3492f","./js/formants.js":"./js/formants.js?v=8505b3492f","./js/glottalSource.js":"./js/glottalSource.js?v=8505b3492f","./js/optimizer.js":"./js/optimizer.js?v=8505b3492f","./js/presets.js":"./js/presets.js?v=8505b3492f","./js/renderSpectrum.js":"./js/renderSpectrum.js?v=8505b3492f","./js/renderTract.js":"./js/renderTract.js?v=8505b3492f","./js/renderVowelChart.js":"./js/renderVowelChart.js?v=8505b3492f","./js/sensitivity.js":"./js/sensitivity.js?v=8505b3492f","./js/tractInteraction.js":"./js/tractInteraction.js?v=8505b3492f","./js/voiceAnalysis.js":"./js/voiceAnalysis.js?v=8505b3492f","./js/vowelData.js":"./js/vowelData.js?v=8505b3492f"}}</script>
+  <script type="module" src="./js/app.js?v=8505b3492f"></script>
 </body>
 </html>

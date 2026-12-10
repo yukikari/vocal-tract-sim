@@ -121,3 +121,7 @@ node tools/make-presets.mjs
 ## ライセンス
 
 [MIT License](./LICENSE)
+
+## 公開手順
+
+`develop` に push する前に `node tools/stamp-version.mjs` を実行し、`index.html` の CSS・JS 参照と import map のバージョン番号を更新する（GitHub Pages のキャッシュで新旧のファイルが混ざるのを防ぐ）。
