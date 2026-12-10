@@ -1,8 +1,8 @@
 /**
  * 伝達関数（dB）とフォルマント F1〜F4 表示 Canvas レンダラ（高DPI対応）
  *
- * F1〜F4 ラベル・ピーク点・「歌唱F帯」ラベルが互いに重ならないよう
- * 矩形衝突判定つきでラベル配置を行う。
+ * 「詳細」折りたたみ内で使用する。F1〜F4 ラベル・ピーク点・「歌唱F帯」が
+ * 互いに重ならないよう矩形衝突判定つきで配置する。
  */
 
 function setupHiDpiCanvas(canvas) {
@@ -27,16 +27,16 @@ function getColors() {
   const get = (name, fb) => (cs.getPropertyValue(name).trim() || fb);
   return {
     bg: get('--canvas-bg', '#ffffff'),
-    text: get('--text-primary', '#1e293b'),
-    muted: get('--text-muted', '#64748b'),
-    grid: get('--canvas-grid', '#e2e8f0'),
+    text: get('--text-primary', '#162032'),
+    muted: get('--text-muted', '#5c6a80'),
+    grid: get('--canvas-grid', '#e6ebf2'),
     accent: get('--accent', '#2563eb'),
-    accentFill: get('--tract-air', 'rgba(37, 99, 235, 0.12)'),
+    accentFill: get('--accent-soft', 'rgba(37, 99, 235, 0.12)'),
     colorA: get('--color-a', '#d97706'),
     colorB: get('--color-b', '#059669'),
-    sfBand: get('--sf-band', 'rgba(219, 39, 119, 0.09)'),
-    sfText: get('--sf-text', '#be185d'),
-    peakColor: get('--peak-color', '#e11d48'),
+    sfBand: get('--sf-band', 'rgba(37, 99, 235, 0.07)'),
+    sfText: get('--accent', '#2563eb'),
+    peakColor: get('--accent', '#2563eb'),
   };
 }
 
@@ -76,10 +76,10 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
   ctx.fillStyle = colors.bg;
   ctx.fillRect(0, 0, w, h);
 
-  const padL = 40;
+  const padL = 38;
   const padR = 12;
-  const padT = 26;
-  const padB = 30;
+  const padT = 24;
+  const padB = 28;
   const plotW = Math.max(40, w - padL - padR);
   const plotH = Math.max(40, h - padT - padB);
 
@@ -94,13 +94,12 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
     return padT + ((dbMax - clamped) / (dbMax - dbMin)) * plotH;
   };
 
-  // 歌唱フォルマント帯域（2500〜3500 Hz）の背景ハイライト
+  // 歌唱フォルマント帯域（2500〜3500 Hz）
   const sfX0 = toX(2500);
   const sfX1 = toX(3500);
   ctx.fillStyle = colors.sfBand;
   ctx.fillRect(sfX0, padT, sfX1 - sfX0, plotH);
 
-  // 「歌唱F帯」ラベルはピーク群を避けて帯域の下端中央に配置し、障害物矩形として登録する
   const sfLabelText = '歌唱F帯';
   ctx.save();
   ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
@@ -115,7 +114,7 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
     y1: sfCy + sfTh * 0.5,
   };
   ctx.fillStyle = colors.bg;
-  ctx.globalAlpha = 0.78;
+  ctx.globalAlpha = 0.80;
   ctx.fillRect(sfRect.x0, sfRect.y0, sfTw, sfTh);
   ctx.globalAlpha = 1;
   ctx.fillStyle = colors.sfText;
@@ -124,9 +123,9 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
   ctx.fillText(sfLabelText, sfCx, sfCy);
   ctx.restore();
 
-  // グリッド線（周波数・dB）
+  // グリッド線
   ctx.save();
-  ctx.font = '10.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+  ctx.font = '10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
   ctx.strokeStyle = colors.grid;
   ctx.fillStyle = colors.muted;
   ctx.lineWidth = 1;
@@ -139,31 +138,23 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(f === 0 ? '0' : `${f / 1000}k`, x, padT + plotH + 5);
+    ctx.fillText(f === 0 ? '0' : `${f / 1000}k`, x, padT + plotH + 4);
   }
-  // 500 Hz 補助線
-  ctx.globalAlpha = 0.5;
-  for (let f = 500; f < 5000; f += 1000) {
-    const x = toX(f);
-    ctx.beginPath();
-    ctx.moveTo(x, padT);
-    ctx.lineTo(x, padT + plotH);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
 
   for (let db = -30; db <= 40; db += 10) {
     const y = toY(db);
     ctx.strokeStyle = db === 0 ? colors.muted : colors.grid;
-    ctx.globalAlpha = db === 0 ? 0.55 : 1;
+    ctx.globalAlpha = db === 0 ? 0.45 : 1;
     ctx.beginPath();
     ctx.moveTo(padL, y);
     ctx.lineTo(padL + plotW, y);
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${db}`, padL - 5, y);
+    if (db % 20 === 0 || db === -30) {
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${db}`, padL - 5, y);
+    }
   }
 
   ctx.textAlign = 'center';
@@ -171,7 +162,7 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
   ctx.fillText('周波数 (Hz)', padL + plotW * 0.5, h - 2);
   ctx.restore();
 
-  // 曲線描画ヘルパ
+  // 曲線描画
   const drawCurve = (specTf, color, lineWidth, dash = [], fillUnder = false) => {
     if (!specTf) return;
     const { freqs, displayDb } = specTf;
@@ -183,7 +174,7 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
     let started = false;
     for (let i = 0; i < freqs.length; i++) {
       const f = freqs[i];
-      if (includeRadiation && f === 0) continue; // DC は放射フィルタで -inf dB
+      if (includeRadiation && f === 0) continue;
       const x = toX(f);
       const y = toY(displayDb[i]);
       if (!started) {
@@ -210,9 +201,9 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
     drawCurve(tfA, colors.colorA, 1.8, [6, 4], false);
     drawCurve(tfB, colors.colorB, 1.8, [3, 3], false);
   }
-  drawCurve(tf, colors.accent, 2.2, [], true);
+  drawCurve(tf, colors.accent, 2.1, [], true);
 
-  // フォルマント F1〜F4 ピークマーカーと衝突回避つきラベル配置
+  // フォルマント F1〜F4 ピークと衝突回避ラベル
   if (Array.isArray(formants)) {
     ctx.save();
     ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
@@ -231,11 +222,10 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
       peaks.push({ x, y, fNum, text, tw, th });
     }
 
-    // 1. まず全ドロップラインとピーク点を描画し、ピーク点自身も障害物として登録する
     const obstacles = [sfRect];
     for (const pk of peaks) {
       ctx.strokeStyle = colors.peakColor;
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.35;
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -247,18 +237,12 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
 
       ctx.fillStyle = colors.peakColor;
       ctx.beginPath();
-      ctx.arc(pk.x, pk.y, 3.8, 0, Math.PI * 2);
+      ctx.arc(pk.x, pk.y, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
-      obstacles.push({
-        x0: pk.x - 6,
-        y0: pk.y - 6,
-        x1: pk.x + 6,
-        y1: pk.y + 6,
-      });
+      obstacles.push({ x0: pk.x - 6, y0: pk.y - 6, x1: pk.x + 6, y1: pk.y + 6 });
     }
 
-    // 2. 各ラベルを既存ラベル・ピーク印・「歌唱F帯」と重ならない最良位置へ配置
     const placedLabels = [];
     for (const pk of peaks) {
       const hw = pk.tw * 0.5;
@@ -276,35 +260,23 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
         { dx: 0, dy: -31 },
         { dx: 18, dy: 18 },
         { dx: -18, dy: 18 },
-        { dx: 18, dy: -31 },
-        { dx: -18, dy: -31 },
         { dx: hw + 10, dy: 0 },
         { dx: -(hw + 10), dy: 0 },
         { dx: 0, dy: 34 },
-        { dx: 24, dy: 34 },
-        { dx: -24, dy: 34 },
-        { dx: 0, dy: -46 },
-        { dx: 0, dy: 50 },
       ];
 
       let best = null;
       let bestCost = Infinity;
-
       for (const c of candidates) {
         const lx = Math.max(minX, Math.min(maxX, pk.x + c.dx));
         const ly = Math.max(minY, Math.min(maxY, pk.y + c.dy));
         const rect = { x0: lx - hw, y0: ly - hh, x1: lx + hw, y1: ly + hh };
 
         let overlap = 0;
-        for (const obs of obstacles) {
-          overlap += rectOverlapArea(rect, obs, 2);
-        }
-        for (const pl of placedLabels) {
-          overlap += rectOverlapArea(rect, pl, 3) * 1.5;
-        }
+        for (const obs of obstacles) overlap += rectOverlapArea(rect, obs, 2);
+        for (const pl of placedLabels) overlap += rectOverlapArea(rect, pl, 3) * 1.5;
 
         const dist = Math.hypot(lx - pk.x, ly - pk.y);
-        // ピーク直上を少し優先しつつ、重なりゼロを最優先にする
         const cost = overlap * 500 + dist + (ly > pk.y ? 4 : 0);
         if (cost < bestCost) {
           bestCost = cost;
@@ -315,11 +287,9 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
 
       if (best) {
         placedLabels.push(best.rect);
-
-        // ピークから少し離れて配置された場合は細い引き出し線で対応を明示
         if (Math.hypot(best.lx - pk.x, best.ly - pk.y) > 20) {
           ctx.strokeStyle = colors.peakColor;
-          ctx.globalAlpha = 0.55;
+          ctx.globalAlpha = 0.45;
           ctx.lineWidth = 0.9;
           ctx.beginPath();
           ctx.moveTo(pk.x, pk.y);
@@ -327,18 +297,15 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
           ctx.stroke();
           ctx.globalAlpha = 1;
         }
-
         ctx.fillStyle = colors.bg;
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.90;
         ctx.fillRect(best.rect.x0, best.rect.y0, pk.tw, pk.th);
         ctx.globalAlpha = 1;
-
         ctx.strokeStyle = colors.peakColor;
         ctx.globalAlpha = 0.35;
         ctx.lineWidth = 0.8;
         ctx.strokeRect(best.rect.x0, best.rect.y0, pk.tw, pk.th);
         ctx.globalAlpha = 1;
-
         ctx.fillStyle = colors.peakColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -348,15 +315,12 @@ export function renderSpectrum(canvas, tf, formants, options = {}) {
     ctx.restore();
   }
 
-  // タイトル・単位表示
+  // タイトル
   ctx.save();
-  ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-  ctx.fillStyle = colors.text;
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+  ctx.fillStyle = colors.muted;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  const modeStr = includeRadiation
-    ? '音圧／声門体積速度（放射込み・dB）'
-    : '唇／声門 体積速度比（放射なし・dB）';
-  ctx.fillText(modeStr, 10, 7);
+  ctx.fillText(includeRadiation ? '伝達関数（放射込み・dB）' : '伝達関数（放射なし・dB）', 10, 6);
   ctx.restore();
 }

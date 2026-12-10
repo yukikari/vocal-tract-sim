@@ -2,346 +2,329 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>発声シミュレータ</title>
-  <meta name="claude:search" content="声道の形を顎・舌・唇・喉頭などのスライダーで動かし、伝達関数とフォルマント、IPA母音図上の位置を確かめる発声シミュレータ。母音プリセットの読込、A/B比較、目標母音への調整提案、合成音の再生ができる。声道図、スペクトル、F1–F2母音図の3画面構成。">
+  <meta name="claude:search" content="正中矢状断の声道図上で顎・舌・唇・喉頭のつまみを直接動かし、母音図上の位置と合成音の変化を確かめる発声シミュレータ。日本語5母音・合唱IPA母音の目標設定、今と目標の比較、歌声の録音・読込による推定、詳細パネルでの伝達関数・数値スライダー・音源調整に対応。">
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
+  <!-- 上部バー（1行固定：アプリ名・男声/女声・再生・録音） -->
   <header class="topbar">
-    <div class="topbar-row">
-      <div class="brand">
-        <h1 class="app-title">発声シミュレータ</h1>
-        <span id="presetStatusBadge" class="badge badge-muted" title="プリセット状態">仮プリセット</span>
-      </div>
+    <div class="topbar-inner">
+      <h1 class="app-title">発声シミュレータ</h1>
       <div class="topbar-actions">
-        <div class="segmented" role="group" aria-label="声種切替">
+        <div class="segmented" role="group" aria-label="声種">
           <button type="button" class="seg-btn active" data-voice="male">男声</button>
           <button type="button" class="seg-btn" data-voice="female">女声</button>
         </div>
         <button type="button" id="playBtn" class="btn btn-primary" aria-pressed="false">
-          <span id="playBtnIcon" aria-hidden="true">▶</span>
+          <span id="playBtnIcon" class="btn-icon" aria-hidden="true">▶</span>
           <span id="playBtnText">再生</span>
         </button>
-        <button type="button" id="themeBtn" class="btn btn-ghost" aria-label="テーマ切替" title="ライト/ダーク切替">明/暗</button>
-        <button type="button" id="sourcesBtn" class="btn btn-ghost">出典</button>
+        <button type="button" id="voiceToggleBtn" class="btn btn-subtle" aria-expanded="false" aria-controls="voiceDrawer">
+          <span id="voiceBtnIcon" class="btn-icon voice-dot" aria-hidden="true">●</span>
+          <span id="voiceBtnText">録音</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 声を読み込むドロワー（録音ボタン押下で開閉） -->
+    <div id="voiceDrawer" class="voice-drawer hidden" role="region" aria-label="声を読み込む">
+      <div class="voice-drawer-inner">
+        <div class="voice-drawer-row">
+          <button type="button" id="recordVoiceBtn" class="btn btn-accent-outline">
+            <span id="recordBtnIcon" aria-hidden="true">●</span>
+            <span id="recordBtnText">マイク録音</span>
+          </button>
+          <span id="recordTimerText" class="mono voice-timer hidden">0.0 / 10.0秒</span>
+          <label class="btn btn-subtle file-btn" for="voiceFileInput">
+            <span>音声ファイル</span>
+          </label>
+          <input type="file" id="voiceFileInput" class="sr-only" accept="audio/*,.wav,.mp3,.m4a,.ogg,.aac,.flac">
+          <button type="button" id="clearVoiceBtn" class="btn btn-ghost hidden">消去</button>
+          <button type="button" id="closeVoiceDrawerBtn" class="btn btn-ghost voice-close-btn" aria-label="閉じる">閉じる</button>
+        </div>
+        <p id="micReasonText" class="voice-msg warn-text hidden"></p>
+        <p id="voiceStatusText" class="voice-msg muted-text">母音を1〜2秒伸ばして録音、または音声ファイルを選ぶと声道を推定します（端末内のみで処理）。</p>
       </div>
     </div>
   </header>
 
-  <main class="main-wrap">
-    <!-- スマホ幅では画面上部に sticky 固定（画面高の 40〜45% 程度）。「3つ並べる」選択時と PC 幅では通常配置 -->
-    <section id="vizStickyWrap" class="viz-sticky-wrap" data-active-tab="tract">
-      <!-- スマホ用ビュー切替タブ＋再生ショートカット -->
-      <div class="sticky-bar-top">
-        <nav class="view-tabs" role="tablist" aria-label="表示切替">
-          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tract">① 声道</button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="spectrum">② 伝達関数</button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="chart">③ 母音図</button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="all">3つ</button>
-        </nav>
-        <button type="button" id="mobilePlayBtn" class="btn btn-primary btn-sm mobile-play-btn" aria-pressed="false" aria-label="再生/停止">
-          <span id="mobilePlayIcon" aria-hidden="true">▶</span>
-          <span id="mobilePlayText">再生</span>
+  <main class="app-main">
+    <!-- 1. 声道図（大きく）＋つまみ＋響きスライダー -->
+    <section class="area-tract" aria-label="声道図">
+      <div class="tract-stage">
+        <canvas id="tractCanvas" aria-label="頭部の正中矢状断図。丸いつまみを動かして顎・舌・唇・喉頭を操作できます"></canvas>
+        <div class="tract-overlay-top">
+          <span id="tractWarnChip" class="pill-warn hidden">狭すぎます</span>
+          <label class="pill-toggle">
+            <input type="checkbox" id="showTractLabelsChk">
+            <span>部位名</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="resonance-bar">
+        <button type="button" id="resonanceResetBtn" class="resonance-label" title="タップで標準に戻す">響き（歌唱フォルマント）</button>
+        <input type="range" id="resonanceSlider" class="range-slim" min="-1" max="1" step="0.01" value="0" aria-label="響き（歌唱フォルマント）">
+        <span id="resonanceStateText" class="resonance-val">標準</span>
+      </div>
+      <p class="tract-hint">図の丸を動かして調整・2回タップで中立に戻す</p>
+    </section>
+
+    <!-- 2. 現在の母音と一文の助言 -->
+    <section class="area-readout" aria-live="polite">
+      <div class="readout-main">
+        <div class="vowel-now">
+          <span class="field-caption">いまの母音</span>
+          <strong id="nearestVowelVal" class="vowel-big">--</strong>
+        </div>
+        <div class="advice-block">
+          <div id="targetBadgeRow" class="target-badge-row hidden">
+            <span class="target-pill">
+              <span class="dot dot-b" aria-hidden="true"></span>
+              <span id="targetBadgeText">目標 --</span>
+              <button type="button" id="clearTargetBtn" class="target-clear" aria-label="目標を解除">×</button>
+            </span>
+          </div>
+          <p id="advicePrimary" class="advice-primary">下の母音を選ぶと近づけ方を表示します</p>
+          <p id="adviceSecondary" class="advice-secondary hidden"></p>
+        </div>
+      </div>
+      <p id="voiceLowConfAlert" class="voice-alert hidden" role="status"></p>
+    </section>
+
+    <!-- 3. 母音の選択チップ（横スクロール1行） -->
+    <section class="area-chips" aria-label="母音の選択">
+      <div id="vowelChipBar" class="chip-scroller" role="list"></div>
+      <p class="chip-help">タップで目標に設定／もう一度タップ（長押し）で形を読込</p>
+    </section>
+
+    <!-- 4. 母音図（小さめ・正方形に近い） -->
+    <section class="area-chart" aria-label="母音図">
+      <div class="chart-stage">
+        <canvas id="vowelChartCanvas" aria-label="母音図。記号タップで目標設定、もう一度タップで読込"></canvas>
+        <button type="button" id="clearVoiceQuickBtn" class="chart-clear-voice hidden">声を消去</button>
+      </div>
+    </section>
+
+    <!-- 5. 今 / 目標 の比較 -->
+    <section class="area-compare" aria-label="今と目標の比較">
+      <div class="compare-row">
+        <button type="button" id="saveNowBtn" class="btn btn-outline-a">
+          <span class="dot dot-a" aria-hidden="true"></span>
+          <span id="saveNowBtnText">今を保存</span>
+        </button>
+        <button type="button" id="compareTargetBtn" class="btn btn-outline-b" aria-pressed="false">
+          <span class="dot dot-b" aria-hidden="true"></span>
+          <span id="compareTargetBtnText">目標と比べる</span>
         </button>
       </div>
 
-      <!-- 3つの可視化パネル -->
-      <div id="vizGrid" class="viz-grid" data-active-tab="tract">
-        <!-- ① 声道断面図 -->
-        <article class="card viz-card" data-panel="tract">
-          <div class="card-head">
-            <h2>① 声道（正中矢状断）</h2>
-            <div class="inline-opts">
-              <label class="check-inline">
-                <input type="checkbox" id="showTractLabelsChk" checked>
-                <span>部位名</span>
-              </label>
-              <span id="tractWarnChip" class="badge badge-warn hidden">閉鎖注意</span>
-            </div>
-          </div>
-          <div class="canvas-box">
-            <canvas id="tractCanvas" aria-label="声道の正中矢状断と断面積"></canvas>
-          </div>
-        </article>
+      <div id="abListenRow" class="ab-listen-row hidden">
+        <span class="ab-listen-label">聞き比べ</span>
+        <div class="segmented segmented-ab" role="group" aria-label="音のA/B切替">
+          <button type="button" id="listenABtn" class="seg-btn seg-a" disabled>A 今</button>
+          <button type="button" id="listenBBtn" class="seg-btn seg-b" disabled>B 目標</button>
+        </div>
+        <button type="button" id="clearABBtn" class="btn btn-ghost btn-clear-ab">解除</button>
+      </div>
+    </section>
 
-        <!-- ② 伝達関数 -->
-        <article class="card viz-card" data-panel="spectrum">
-          <div class="card-head">
-            <h2>② 伝達関数・フォルマント</h2>
+    <!-- 6. 詳細（折りたたみ・既定は閉） -->
+    <details id="detailsPanel" class="area-details">
+      <summary class="details-summary">
+        <span>詳細</span>
+        <span class="details-summary-sub">数値・伝達関数・スライダー・音源・出典</span>
+      </summary>
+
+      <div class="details-body">
+        <!-- フォルマント・声道数値 -->
+        <div class="detail-group">
+          <div class="detail-head">
+            <h2>数値</h2>
+            <span id="presetStatusBadge" class="status-note">最適化済</span>
+          </div>
+          <dl class="metrics-grid mono">
+            <div><dt>F1</dt><dd id="f1Val">--</dd></div>
+            <div><dt>F2</dt><dd id="f2Val">--</dd></div>
+            <div><dt>F3</dt><dd id="f3Val">--</dd></div>
+            <div><dt>F4</dt><dd id="f4Val">--</dd></div>
+            <div><dt>声道長</dt><dd id="tractLenVal">--</dd></div>
+            <div><dt>唇開口</dt><dd id="lipAreaVal">--</dd></div>
+            <div><dt>声高</dt><dd id="f0Readout">--</dd></div>
+          </dl>
+
+          <div id="voiceDetailBox" class="voice-detail-box hidden">
+            <div class="voice-mini-wrap">
+              <canvas id="voiceWaveCanvas" aria-label="読み込んだ声の波形と基本周波数"></canvas>
+            </div>
+            <p id="voiceMetricsText" class="mono detail-note"></p>
+            <p class="detail-note">声道形状は F1〜F3 からの推定です（同じ響きを生む形は一意ではありません）。</p>
+          </div>
+        </div>
+
+        <!-- 伝達関数グラフ -->
+        <div class="detail-group">
+          <div class="detail-head">
+            <h2>伝達関数</h2>
             <div class="inline-opts">
               <label class="check-inline">
                 <input type="checkbox" id="includeRadiationChk" checked>
                 <span>放射込み</span>
               </label>
-              <select id="radiationModelSel" class="select-sm" aria-label="放射モデル">
+              <select id="radiationModelSel" class="select-input" aria-label="放射モデル">
                 <option value="piston">無限バッフル</option>
                 <option value="sphere">球バッフル近似</option>
               </select>
             </div>
           </div>
-          <div class="canvas-box">
-            <canvas id="spectrumCanvas" aria-label="声道伝達関数とフォルマント"></canvas>
+          <div class="spectrum-stage">
+            <canvas id="spectrumCanvas" aria-label="声道伝達関数グラフ"></canvas>
           </div>
-        </article>
+        </div>
 
-        <!-- ③ 母音図 -->
-        <article class="card viz-card" data-panel="chart">
-          <div class="card-head">
-            <h2>③ 母音図（F1–F2）</h2>
+        <!-- 数値スライダー 8本 -->
+        <div class="detail-group">
+          <div class="detail-head">
+            <h2>調音スライダー</h2>
             <div class="inline-opts">
-              <select id="chartGroupSel" class="select-sm" aria-label="表示母音群">
+              <button type="button" id="saveBManualBtn" class="btn btn-ghost btn-compact">今をBに保存</button>
+              <button type="button" id="resetParamsBtn" class="btn btn-ghost btn-compact">中立に戻す</button>
+            </div>
+          </div>
+          <p class="detail-note">項目名タップで 0 に戻ります。図のつまみと連動します。</p>
+          <div id="articulatorSliders" class="slider-list"></div>
+        </div>
+
+        <!-- 声門音源・声高 -->
+        <div class="detail-group">
+          <div class="detail-head">
+            <h2>声門音源・声高</h2>
+          </div>
+          <div class="source-controls">
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="f0Slider">基本周波数 f0（声高）</label>
+                <span id="f0ValText" class="mono val-text">C3 (131 Hz)</span>
+              </div>
+              <input type="range" id="f0Slider" min="65.41" max="392.0" step="0.5" value="130.81">
+              <div class="slider-ends">
+                <span id="f0MinLabel">C2</span>
+                <span id="f0MaxLabel">G4</span>
+              </div>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="oqSlider">開放率（Oq）</label>
+                <span id="oqValText" class="mono val-text">0.60</span>
+              </div>
+              <input type="range" id="oqSlider" min="0.35" max="0.85" step="0.01" value="0.60">
+              <div class="slider-ends">
+                <span>張り</span>
+                <span>柔らかい</span>
+              </div>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="tiltSlider">スペクトル傾斜</label>
+                <span id="tiltValText" class="mono val-text">0.0 dB/oct</span>
+              </div>
+              <input type="range" id="tiltSlider" min="-6" max="12" step="0.5" value="0">
+              <div class="slider-ends">
+                <span>明るい</span>
+                <span>暗い・息混じり</span>
+              </div>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="volumeSlider">音量</label>
+                <span id="volumeValText" class="mono val-text">60%</span>
+              </div>
+              <input type="range" id="volumeSlider" min="0" max="100" step="1" value="60">
+            </div>
+
+            <div class="vibrato-box">
+              <label class="check-inline">
+                <input type="checkbox" id="vibratoChk">
+                <span>ビブラート</span>
+              </label>
+              <div class="vibrato-sub">
+                <div class="slider-row">
+                  <div class="slider-head">
+                    <label for="vibRateSlider">速度</label>
+                    <span id="vibRateVal" class="mono val-text">5.5 Hz</span>
+                  </div>
+                  <input type="range" id="vibRateSlider" min="4.5" max="6.5" step="0.1" value="5.5">
+                </div>
+                <div class="slider-row">
+                  <div class="slider-head">
+                    <label for="vibDepthSlider">深さ</label>
+                    <span id="vibDepthVal" class="mono val-text">35 ¢</span>
+                  </div>
+                  <input type="range" id="vibDepthSlider" min="5" max="90" step="1" value="35">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 母音図の表示設定 -->
+        <div class="detail-group">
+          <div class="detail-head">
+            <h2>母音図の設定</h2>
+          </div>
+          <div class="settings-grid">
+            <label class="setting-row">
+              <span>表示する母音</span>
+              <select id="chartGroupSel" class="select-input">
                 <option value="all">日本語＋合唱</option>
                 <option value="japanese">日本語のみ</option>
                 <option value="choral">合唱IPAのみ</option>
               </select>
-              <select id="axisScaleSel" class="select-sm" aria-label="母音図の軸">
-                <option value="bark">Bark軸</option>
+            </label>
+            <label class="setting-row">
+              <span>軸の種類</span>
+              <select id="axisScaleSel" class="select-input">
+                <option value="bark">Bark 軸</option>
                 <option value="log">対数軸</option>
               </select>
-              <label class="check-inline">
-                <input type="checkbox" id="showSensChk" checked>
-                <span>感度矢印</span>
-              </label>
-              <label class="check-inline" title="Catford (1988) 基本母音（男声域参考値）を表示">
-                <input type="checkbox" id="showCardinalChk">
-                <span>基本母音</span>
-              </label>
-            </div>
-          </div>
-          <div class="canvas-box">
-            <canvas id="vowelChartCanvas" aria-label="IPA母音図（タップでプリセット読込）"></canvas>
-          </div>
-          <div class="chart-footer">
-            <label class="target-row">
+            </label>
+            <label class="setting-row">
               <span>目標母音</span>
-              <select id="targetVowelSel" class="select-sm"></select>
+              <select id="targetVowelSel" class="select-input"></select>
             </label>
-            <span class="hint-text">母音記号タップで読込</span>
+            <div class="setting-checks">
+              <label class="check-inline">
+                <input type="checkbox" id="showSensChk">
+                <span>感度矢印を表示</span>
+              </label>
+              <label class="check-inline" title="Catford (1988) 基本母音（男声域参考値）">
+                <input type="checkbox" id="showCardinalChk">
+                <span>基本母音を表示</span>
+              </label>
+            </div>
           </div>
-        </article>
-      </div>
+          <p id="selectedVowelNote" class="detail-note"></p>
+        </div>
 
-      <!-- 現在のフォルマントと最近傍母音の要約バー -->
-      <div class="readout-bar" aria-live="polite">
-        <div class="readout-item">
-          <span class="readout-label">最近傍</span>
-          <strong id="nearestVowelVal" class="readout-strong">--</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">F1</span>
-          <span id="f1Val" class="mono">--</span>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">F2</span>
-          <span id="f2Val" class="mono">--</span>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">F3</span>
-          <span id="f3Val" class="mono">--</span>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">F4</span>
-          <span id="f4Val" class="mono">--</span>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">声高</span>
-          <span id="f0Readout" class="mono">C3 (131Hz)</span>
+        <!-- 出典 -->
+        <div class="detail-group detail-footer">
+          <button type="button" id="sourcesBtn" class="link-btn">モデル・母音データの出典を見る</button>
+          <span class="detail-note">依存ライブラリなし・MIT License</span>
         </div>
       </div>
-    </section>
-
-    <!-- 操作パネル群（スマホでは固定図の直下でプリセット・A/B・調音スライダーを続けて操作可能） -->
-    <div class="controls-flow">
-      <!-- 声を読み込む（録音・ファイル読込 → フォルマント解析 → 声道形状推定） -->
-      <section class="card voice-card" id="voiceInputCard">
-        <div class="card-head">
-          <h3>声を読み込む（推定）</h3>
-          <span id="voiceConfidenceBadge" class="badge badge-muted hidden">--</span>
-        </div>
-
-        <div class="voice-actions">
-          <button type="button" id="recordVoiceBtn" class="btn btn-sm btn-voice">
-            <span id="recordBtnIcon" aria-hidden="true">●</span>
-            <span id="recordBtnText">録音開始</span>
-          </button>
-          <span id="recordTimerText" class="mono voice-timer hidden">0.0 / 10.0秒</span>
-          <label class="btn btn-sm file-btn" for="voiceFileInput">
-            <span>ファイル読込</span>
-          </label>
-          <input type="file" id="voiceFileInput" class="sr-only" accept="audio/*,.wav,.mp3,.m4a,.ogg,.aac,.flac">
-          <button type="button" id="clearVoiceBtn" class="btn btn-sm btn-ghost hidden">消去</button>
-        </div>
-
-        <p id="micReasonText" class="voice-note warn-text hidden"></p>
-        <p id="voiceStatusText" class="voice-note muted-xs">歌声を録音（最長10秒）または読み込むと、母音図に表示して声道形状を推定します。</p>
-
-        <div id="voiceMiniWrap" class="voice-mini-wrap hidden">
-          <canvas id="voiceWaveCanvas" aria-label="録音音声の波形と基本周波数"></canvas>
-        </div>
-
-        <div id="voiceResultBox" class="voice-result hidden" aria-live="polite">
-          <div class="voice-metrics mono" id="voiceMetricsText"></div>
-          <p id="voiceReasonBox" class="voice-note warn-text hidden"></p>
-          <p class="voice-note muted-xs">※ 声道形状は F1〜F3 からの推定です（同じ響きを生む形は一意ではありません）。推定形は A に保存され、目標母音を選ぶと B に反映されます。</p>
-        </div>
-
-        <p class="voice-privacy muted-xs">録音・読込データは端末内のみで処理し、外部へ送信しません。</p>
-      </section>
-
-      <!-- 母音プリセット選択バー -->
-      <section class="card preset-card">
-        <div class="card-head">
-          <h3>母音プリセット（タップで読込）</h3>
-          <button type="button" id="resetParamsBtn" class="btn btn-sm btn-ghost">中立にリセット</button>
-        </div>
-        <div class="preset-group">
-          <span class="group-tag">日本語</span>
-          <div id="jaPresetList" class="chip-row"></div>
-        </div>
-        <div class="preset-group">
-          <span class="group-tag">合唱 IPA</span>
-          <div id="choralPresetList" class="chip-row"></div>
-        </div>
-        <p id="selectedVowelNote" class="muted-xs note-line"></p>
-      </section>
-
-      <!-- A/B 比較 -->
-      <section class="card ab-card">
-        <div class="card-head">
-          <h3>A/B 比較（今 vs 直した後）</h3>
-          <label class="check-inline">
-            <input type="checkbox" id="showABChk">
-            <span>図に重ね表示</span>
-          </label>
-        </div>
-        <div class="ab-controls">
-          <div class="ab-slot">
-            <span class="dot dot-a" aria-hidden="true"></span>
-            <button type="button" id="saveABtn" class="btn btn-sm">Aに保存</button>
-            <button type="button" id="loadABtn" class="btn btn-sm btn-outline-a" disabled>Aを聞く</button>
-            <span id="statusAText" class="mono ab-status" aria-live="polite">未保存</span>
-          </div>
-          <div class="ab-slot">
-            <span class="dot dot-b" aria-hidden="true"></span>
-            <button type="button" id="saveBBtn" class="btn btn-sm">Bに保存</button>
-            <button type="button" id="loadBBtn" class="btn btn-sm btn-outline-b" disabled>Bを聞く</button>
-            <span id="statusBText" class="mono ab-status" aria-live="polite">未保存</span>
-          </div>
-          <div class="ab-switch-row">
-            <button type="button" id="toggleABBtn" class="btn btn-sm btn-secondary" disabled>A ↔ B 切替</button>
-            <button type="button" id="clearABBtn" class="btn btn-sm btn-ghost" disabled>消去</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 8つの1次元調音スライダー -->
-      <section class="card sliders-card">
-        <div class="card-head">
-          <h3>調音スライダー（−1 〜 ＋1、0が中立）</h3>
-          <span class="muted-xs">項目名タップで 0 に戻す</span>
-        </div>
-        <div id="articulatorSliders" class="slider-list"></div>
-      </section>
-
-      <!-- 目標母音への調整提案 -->
-      <section class="card coaching-card">
-        <div class="card-head">
-          <h3>目標母音への調整提案</h3>
-          <span id="targetInfoText" class="muted-sm">目標を選ぶと提案を表示</span>
-        </div>
-        <div id="coachingBox" class="coaching-box">
-          <p class="muted-sm">目標母音を選ぶと、最も近づく動かし方を上位2つ表示します。</p>
-        </div>
-      </section>
-
-      <!-- 音源・声高・ビブラート設定 -->
-      <section class="card source-card">
-        <div class="card-head">
-          <h3>声門音源・声高（Rosenberg モデル）</h3>
-        </div>
-        <div class="source-controls">
-          <div class="slider-row">
-            <div class="slider-head">
-              <label for="f0Slider">基本周波数 f0（声高）</label>
-              <span id="f0ValText" class="mono val-badge">C3 (131 Hz)</span>
-            </div>
-            <input type="range" id="f0Slider" min="65.41" max="392.0" step="0.5" value="130.81">
-            <div class="slider-ends">
-              <span id="f0MinLabel">C2</span>
-              <span id="f0MaxLabel">G4</span>
-            </div>
-          </div>
-
-          <div class="slider-row">
-            <div class="slider-head">
-              <label for="oqSlider">開放率 (Oq)</label>
-              <span id="oqValText" class="mono val-badge">0.60</span>
-            </div>
-            <input type="range" id="oqSlider" min="0.35" max="0.85" step="0.01" value="0.60">
-            <div class="slider-ends">
-              <span>張り (0.35)</span>
-              <span>柔らかい (0.85)</span>
-            </div>
-          </div>
-
-          <div class="slider-row">
-            <div class="slider-head">
-              <label for="tiltSlider">スペクトル傾斜</label>
-              <span id="tiltValText" class="mono val-badge">0.0 dB/oct</span>
-            </div>
-            <input type="range" id="tiltSlider" min="-6" max="12" step="0.5" value="0">
-            <div class="slider-ends">
-              <span>明るい (−6)</span>
-              <span>暗い・息混じり (+12)</span>
-            </div>
-          </div>
-
-          <div class="slider-row">
-            <div class="slider-head">
-              <label for="volumeSlider">音量</label>
-              <span id="volumeValText" class="mono val-badge">60%</span>
-            </div>
-            <input type="range" id="volumeSlider" min="0" max="100" step="1" value="60">
-          </div>
-
-          <div class="vibrato-box">
-            <label class="check-inline">
-              <input type="checkbox" id="vibratoChk">
-              <span>ビブラート（既定オフ）</span>
-            </label>
-            <div class="vibrato-sub">
-              <div class="slider-row compact">
-                <div class="slider-head">
-                  <label for="vibRateSlider">速度</label>
-                  <span id="vibRateVal" class="mono val-badge">5.5 Hz</span>
-                </div>
-                <input type="range" id="vibRateSlider" min="4.5" max="6.5" step="0.1" value="5.5">
-              </div>
-              <div class="slider-row compact">
-                <div class="slider-head">
-                  <label for="vibDepthSlider">深さ</label>
-                  <span id="vibDepthVal" class="mono val-badge">35 ¢</span>
-                </div>
-                <input type="range" id="vibDepthSlider" min="5" max="90" step="1" value="35">
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
+    </details>
   </main>
-
-  <footer class="footer">
-    <span>静的Webアプリ（依存ライブラリなし・MIT License）</span>
-    <button type="button" id="footerSourcesBtn" class="link-btn">モデル・母音データの出典を見る</button>
-  </footer>
 
   <!-- 出典ダイアログ -->
   <dialog id="sourcesDialog" class="modal">
     <div class="modal-head">
       <h2>モデルと母音基準データの出典</h2>
-      <button type="button" id="closeSourcesBtn" class="btn btn-sm btn-ghost">閉じる</button>
+      <button type="button" id="closeSourcesBtn" class="btn btn-ghost">閉じる</button>
     </div>
     <div class="modal-body" id="sourcesContent"></div>
   </dialog>

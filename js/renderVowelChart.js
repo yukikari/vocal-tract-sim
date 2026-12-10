@@ -2,16 +2,15 @@
  * F1–F2 母音図 Canvas レンダラ（高DPI対応）
  *
  * IPA母音図と同じ向き:
- *   - 横軸: F2（右ほど小さい: 左が前舌・高F2、右が後舌・低F2）
- *   - 縦軸: F1（下ほど大きい: 上が狭母音・低F1、下が広母音・高F1）
+ *   - 横軸: F2（左が前舌・高F2、右が後舌・低F2）
+ *   - 縦軸: F1（上が狭母音・低F1、下が広母音・高F1）
  *   - 軸スケール: Bark（既定）または 対数（Log）
  *
  * 描画要素:
  *   - 日本語5母音・合唱IPA母音の公表基準点（タップ判定用座標配列を返す）
- *   - 録音・読込音声のフォルマント軌跡（薄い点列）と代表点
- *   - 現在の (F1, F2) 点と最近傍母音
- *   - 目標母音への矢印
- *   - 各スライダーの感度矢印（色分け＋衝突回避つき外側ラベル）
+ *   - 録音・読込音声のフォルマント軌跡と代表点
+ *   - 現在の (F1, F2) 点（アクセント色）と目標点・目標矢印（B色）
+ *   - 任意表示: 感度矢印（既定オフ）、基本母音（Catford 1988 参考系列）
  *   - A/B 比較点と A→B 矢印
  */
 
@@ -59,19 +58,19 @@ function getColors() {
   const get = (name, fb) => (cs.getPropertyValue(name).trim() || fb);
   return {
     bg: get('--canvas-bg', '#ffffff'),
-    text: get('--text-primary', '#1e293b'),
-    muted: get('--text-muted', '#64748b'),
-    grid: get('--canvas-grid', '#e2e8f0'),
+    text: get('--text-primary', '#162032'),
+    muted: get('--text-muted', '#5c6a80'),
+    grid: get('--canvas-grid', '#e6ebf2'),
     accent: get('--accent', '#2563eb'),
     colorA: get('--color-a', '#d97706'),
     colorB: get('--color-b', '#059669'),
-    targetColor: get('--target-color', '#dc2626'),
-    voiceColor: get('--voice-color', '#9333ea'),
-    voiceTrail: get('--voice-trail', 'rgba(147, 51, 234, 0.30)'),
-    jaBadgeBg: get('--ja-badge-bg', 'rgba(37, 99, 235, 0.14)'),
+    targetColor: get('--color-b', '#059669'),
+    voiceColor: get('--color-a', '#d97706'),
+    voiceTrail: get('--voice-trail', 'rgba(217, 119, 6, 0.28)'),
+    jaBadgeBg: get('--ja-badge-bg', 'rgba(37, 99, 235, 0.10)'),
     jaBadgeStroke: get('--ja-badge-stroke', '#2563eb'),
-    ipaBadgeBg: get('--ipa-badge-bg', 'rgba(100, 116, 139, 0.13)'),
-    ipaBadgeStroke: get('--ipa-badge-stroke', '#475569'),
+    ipaBadgeBg: get('--ipa-badge-bg', 'rgba(100, 116, 139, 0.09)'),
+    ipaBadgeStroke: get('--ipa-badge-stroke', '#64748b'),
   };
 }
 
@@ -125,12 +124,12 @@ export function renderVowelChart(canvas, state) {
     cardinalVowels = [],
     showCardinal = false,
     voiceType = 'male',
-    axisScale = 'bark', // 'bark' | 'log'
+    axisScale = 'bark',
     currentF1 = null,
     currentF2 = null,
     targetVowel = null,
     sensitivities = [],
-    showSensitivities = true,
+    showSensitivities = false,
     formantsA = null,
     formantsB = null,
     showAB = false,
@@ -142,14 +141,14 @@ export function renderVowelChart(canvas, state) {
   ctx.fillStyle = colors.bg;
   ctx.fillRect(0, 0, w, h);
 
-  const padL = 38;
-  const padR = 14;
-  const padT = 32;
-  const padB = 26;
+  const compact = w < 300 || h < 240;
+  const padL = compact ? 28 : 34;
+  const padR = 12;
+  const padT = compact ? 22 : 26;
+  const padB = compact ? 22 : 24;
   const plotW = Math.max(40, w - padL - padR);
   const plotH = Math.max(40, h - padT - padB);
 
-  // 声種に合わせた見やすい軸範囲
   const f1Min = 200;
   const f1Max = voiceType === 'female' ? 1050 : 920;
   const f2Min = 550;
@@ -161,7 +160,6 @@ export function renderVowelChart(canvas, state) {
   const v2Min = mapVal(f2Min);
   const v2Max = mapVal(f2Max);
 
-  // IPA向き: F2 は左が大きく右が小さい、F1 は上が小さく下が大きい
   const toX = (f2) => {
     const t = (v2Max - mapVal(f2)) / (v2Max - v2Min);
     return padL + Math.max(-0.04, Math.min(1.04, t)) * plotW;
@@ -171,61 +169,55 @@ export function renderVowelChart(canvas, state) {
     return padT + Math.max(-0.04, Math.min(1.04, t)) * plotH;
   };
 
-  // グリッド線
+  // 静かなグリッド線と簡潔な方向ラベル
   ctx.save();
   ctx.font = '10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
   ctx.strokeStyle = colors.grid;
   ctx.fillStyle = colors.muted;
   ctx.lineWidth = 1;
 
-  const f1Ticks = voiceType === 'female'
-    ? [250, 350, 500, 700, 900]
-    : [250, 350, 500, 700, 850];
+  const f1Ticks = voiceType === 'female' ? [300, 500, 750, 950] : [250, 450, 650, 850];
   for (const f1 of f1Ticks) {
     const y = toY(f1);
     ctx.beginPath();
     ctx.moveTo(padL, y);
     ctx.lineTo(padL + plotW, y);
     ctx.stroke();
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${f1}`, padL - 5, y);
   }
 
-  const f2Ticks = voiceType === 'female'
-    ? [2800, 2200, 1600, 1100, 700]
-    : [2400, 1900, 1400, 1000, 700];
+  const f2Ticks = voiceType === 'female' ? [2600, 1900, 1300, 800] : [2300, 1700, 1200, 800];
   for (const f2 of f2Ticks) {
     const x = toX(f2);
     ctx.beginPath();
     ctx.moveTo(x, padT);
     ctx.lineTo(x, padT + plotH);
     ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(`${f2}`, x, padT - 4);
   }
 
-  // 枠線
+  // 外枠
   ctx.strokeRect(padL, padT, plotW, plotH);
 
-  // 軸説明
+  // 日本語の直感的な方向ガイド（英語略語の羅列を避ける）
+  ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
   ctx.fillStyle = colors.muted;
+  ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'left';
+  ctx.fillText('← 前舌', padL + 2, padT - 5);
+  ctx.textAlign = 'right';
+  ctx.fillText('後舌 →', padL + plotW - 2, padT - 5);
+
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText('狭', padL - 5, padT + 2);
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('広', padL - 5, padT + plotH - 2);
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(
-    `← 前舌 (F2 高)   F2 [${axisScale === 'bark' ? 'Bark' : '対数'}]   後舌 (F2 低) →`,
-    padL + plotW * 0.5,
-    padT + plotH + 7
-  );
-
-  // 縦軸タイトル（左上）
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText('F1↓', 4, padT);
+  ctx.fillText(axisScale === 'bark' ? 'Bark 尺度' : '対数尺度', padL + plotW * 0.5, padT + plotH + 6);
   ctx.restore();
 
-  // 基本母音（参考系列: Catford 1988 p.161）を小さな灰色記号で表示（タップ対象外・最適化目標外）
+  // 基本母音（参考系列: Catford 1988）
   if (showCardinal && Array.isArray(cardinalVowels) && cardinalVowels.length > 0) {
     ctx.save();
     for (const cv of cardinalVowels) {
@@ -233,30 +225,24 @@ export function renderVowelChart(canvas, state) {
       const y = toY(cv.f1);
       ctx.strokeStyle = colors.muted;
       ctx.fillStyle = colors.bg;
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.50;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = colors.muted;
-      ctx.globalAlpha = 0.72;
-      ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      ctx.globalAlpha = 0.70;
+      ctx.font = '500 9px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(cv.symbol, x, y + 0.5);
     }
-    ctx.globalAlpha = 0.75;
-    ctx.fillStyle = colors.muted;
-    ctx.font = '9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'top';
-    ctx.fillText('小灰丸: 基本母音参考 (Catford 1988 男声域)', padL + plotW - 4, padT + 4);
     ctx.restore();
   }
 
-  // 母音記号のプロット（公表基準値があるもののみ）
+  // 母音記号のプロット
   const hitTargets = [];
   const softObstacles = [];
   ctx.save();
@@ -267,7 +253,8 @@ export function renderVowelChart(canvas, state) {
     const y = toY(ref.f1);
     const isTarget = targetVowel && targetVowel.id === v.id;
     const isJa = v.group === 'japanese';
-    const r = isTarget ? 14 : 11.5;
+    const baseR = compact ? 10 : 11;
+    const r = isTarget ? baseR + 2.5 : baseR;
 
     if (isJa) {
       roundRectPath(ctx, x - r, y - r * 0.85, r * 2, r * 1.7, 5);
@@ -275,9 +262,13 @@ export function renderVowelChart(canvas, state) {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
     }
-    ctx.fillStyle = isJa ? colors.jaBadgeBg : colors.ipaBadgeBg;
+    ctx.fillStyle = isTarget
+      ? colors.bg
+      : isJa
+        ? colors.jaBadgeBg
+        : colors.ipaBadgeBg;
     ctx.fill();
-    ctx.lineWidth = isTarget ? 2.4 : 1.2;
+    ctx.lineWidth = isTarget ? 2.4 : 1.1;
     ctx.strokeStyle = isTarget
       ? colors.targetColor
       : isJa
@@ -286,20 +277,19 @@ export function renderVowelChart(canvas, state) {
     ctx.stroke();
 
     ctx.fillStyle = isTarget ? colors.targetColor : colors.text;
-    ctx.font = `${isTarget ? '700' : '600'} ${isJa ? 11.5 : 12.5}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
+    ctx.font = `${isTarget ? '700' : '600'} ${compact ? 11 : 12}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(v.symbol, x, y + 0.5);
 
-    hitTargets.push({ vowel: v, x, y, r: Math.max(16, r + 4) });
+    hitTargets.push({ vowel: v, x, y, r: Math.max(18, r + 6) });
     softObstacles.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
   }
   ctx.restore();
 
-  // 録音・読込音声のフォルマント軌跡（薄い点列）と代表点
+  // 録音・読込音声の軌跡と代表点
   if (Array.isArray(voiceTrajectory) && voiceTrajectory.length > 0) {
     ctx.save();
-    // 軌跡線（時間順）
     ctx.strokeStyle = colors.voiceTrail;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -317,15 +307,14 @@ export function renderVowelChart(canvas, state) {
     }
     ctx.stroke();
 
-    // 軌跡の薄い点列（安定区間フレームをわずかに濃く表示）
     for (const pt of voiceTrajectory) {
       if (!pt || !Number.isFinite(pt.f1) || !Number.isFinite(pt.f2)) continue;
       const px = toX(pt.f2);
       const py = toY(pt.f1);
       ctx.fillStyle = colors.voiceColor;
-      ctx.globalAlpha = pt.isStable ? 0.34 : 0.16;
+      ctx.globalAlpha = pt.isStable ? 0.36 : 0.15;
       ctx.beginPath();
-      ctx.arc(px, py, pt.isStable ? 2.7 : 2.1, 0, Math.PI * 2);
+      ctx.arc(px, py, pt.isStable ? 2.5 : 1.9, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -340,11 +329,10 @@ export function renderVowelChart(canvas, state) {
     const ry = toY(voiceRepresentative.f1);
     const lowConf = Boolean(voiceRepresentative.lowConfidence);
     ctx.save();
-    // 目立つひし形マーカー
-    const sz = 8.5;
+    const sz = 8;
     ctx.fillStyle = colors.voiceColor;
     ctx.strokeStyle = colors.bg;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(rx, ry - sz);
     ctx.lineTo(rx + sz, ry);
@@ -356,7 +344,7 @@ export function renderVowelChart(canvas, state) {
 
     if (lowConf) {
       ctx.strokeStyle = colors.voiceColor;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3;
       ctx.setLineDash([2, 2]);
       ctx.beginPath();
       ctx.arc(rx, ry, sz + 3.5, 0, Math.PI * 2);
@@ -364,20 +352,20 @@ export function renderVowelChart(canvas, state) {
       ctx.setLineDash([]);
     }
 
-    // 代表点ラベル
-    const repLabel = lowConf ? '録音(低信頼)' : '録音';
-    ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    const rtw = ctx.measureText(repLabel).width + 6;
-    const rth = 13;
+    const repLabel = lowConf ? '声(不安定)' : '声';
+    ctx.font = '700 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    const rtw = ctx.measureText(repLabel).width + 8;
+    const rth = 15;
     const rlx = Math.max(padL + rtw * 0.5 + 2, Math.min(padL + plotW - rtw * 0.5 - 2, rx));
-    const rly = ry - sz - 9 >= padT + rth * 0.5 + 2 ? ry - sz - 9 : ry + sz + 9;
+    const rly = ry - sz - 10 >= padT + rth * 0.5 + 2 ? ry - sz - 10 : ry + sz + 10;
+    roundRectPath(ctx, rlx - rtw * 0.5, rly - rth * 0.5, rtw, rth, 4);
     ctx.fillStyle = colors.bg;
-    ctx.globalAlpha = 0.88;
-    ctx.fillRect(rlx - rtw * 0.5, rly - rth * 0.5, rtw, rth);
+    ctx.globalAlpha = 0.90;
+    ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = colors.voiceColor;
-    ctx.lineWidth = 0.9;
-    ctx.strokeRect(rlx - rtw * 0.5, rly - rth * 0.5, rtw, rth);
+    ctx.lineWidth = 1;
+    ctx.stroke();
     ctx.fillStyle = colors.voiceColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -412,11 +400,11 @@ export function renderVowelChart(canvas, state) {
       ctx.strokeStyle = colors.bg;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.arc(x, y, 7.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, x, y + 0.5);
@@ -433,23 +421,17 @@ export function renderVowelChart(canvas, state) {
     const cx = toX(currentF2);
     const cy = toY(currentF1);
 
-    // 1. スライダー感度矢印（+方向へ少し動かしたときの移動方向）と外側ラベル（衝突回避つき）
+    // 感度矢印（詳細設定でオンにしたときのみ表示）
     if (showSensitivities && Array.isArray(sensitivities) && sensitivities.length > 0) {
-      const stepDelta = 0.28; // +0.28 動かしたときの見た目ベクトル
-
-      // 影響の大きい順に描画してラベル優先度を確保
+      const stepDelta = 0.28;
       const sortedSens = [...sensitivities]
         .filter((s) => s.magBark >= 0.08)
         .sort((a, b) => b.magBark - a.magBark);
 
       ctx.save();
       ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-
-      // まず矢印ジオメトリを計算し、全矢印を描画＋矢印先端を障害物登録する
       const arrowItems = [];
-      const tipObstacles = [
-        { x0: cx - 11, y0: cy - 11, x1: cx + 11, y1: cy + 11 },
-      ];
+      const tipObstacles = [{ x0: cx - 11, y0: cy - 11, x1: cx + 11, y1: cy + 11 }];
 
       for (const s of sortedSens) {
         const nf1 = Math.max(120, currentF1 + s.df1PerUnit * stepDelta);
@@ -464,24 +446,22 @@ export function renderVowelChart(canvas, state) {
 
         const ux = dx / rawLen;
         const uy = dy / rawLen;
-        const clampedLen = Math.max(18, Math.min(50, rawLen));
+        const clampedLen = Math.max(18, Math.min(46, rawLen));
         const tx = cx + ux * clampedLen;
         const ty = cy + uy * clampedLen;
 
-        drawArrow(ctx, cx, cy, tx, ty, s.color, 1.8, 6);
+        drawArrow(ctx, cx, cy, tx, ty, s.color, 1.7, 6);
 
         const lbl = `+${s.shortLabel}`;
         const tw = ctx.measureText(lbl).width + 6;
         const th = 13;
-
         arrowItems.push({ s, lbl, tw, th, tx, ty, ux, uy, angle: Math.atan2(uy, ux) });
         tipObstacles.push({ x0: tx - 5, y0: ty - 5, x1: tx + 5, y1: ty + 5 });
       }
 
-      // 各ラベルを矢印の先の外側に置き、重なる場合は角度振り・外側押し出しで回避
       const placedLabelRects = [];
-      const angleOffsets = [0, 0.32, -0.32, 0.65, -0.65, 1.0, -1.0, 1.38, -1.38];
-      const radialExtras = [0, 10, 20, 32];
+      const angleOffsets = [0, 0.35, -0.35, 0.70, -0.70, 1.05, -1.05];
+      const radialExtras = [0, 10, 22];
 
       for (const item of arrowItems) {
         const { s, lbl, tw, th, tx, ty, ux, uy, angle } = item;
@@ -492,42 +472,30 @@ export function renderVowelChart(canvas, state) {
         const minY = padT + hh + 2;
         const maxY = padT + plotH - hh - 2;
 
-        // 矢印先端のすぐ外側の理想位置
         const idealX = tx + ux * (hw + 5);
         const idealY = ty + uy * (hh + 5);
-
         let best = null;
         let bestCost = Infinity;
 
         for (const ext of radialExtras) {
           for (const dAng of angleOffsets) {
             const ang = angle + dAng;
-            const ax = Math.cos(ang);
-            const ay = Math.sin(ang);
-            const rawLx = tx + ax * (hw + 5 + ext);
-            const rawLy = ty + ay * (hh + 5 + ext);
+            const rawLx = tx + Math.cos(ang) * (hw + 5 + ext);
+            const rawLy = ty + Math.sin(ang) * (hh + 5 + ext);
             const lx = Math.max(minX, Math.min(maxX, rawLx));
             const ly = Math.max(minY, Math.min(maxY, rawLy));
             const rect = { x0: lx - hw, y0: ly - hh, x1: lx + hw, y1: ly + hh };
 
             let labelOverlap = 0;
-            for (const pr of placedLabelRects) {
-              labelOverlap += rectOverlapArea(rect, pr, 2.5);
-            }
+            for (const pr of placedLabelRects) labelOverlap += rectOverlapArea(rect, pr, 2.5);
             let tipOverlap = 0;
-            for (const tr of tipObstacles) {
-              tipOverlap += rectOverlapArea(rect, tr, 1.5);
-            }
+            for (const tr of tipObstacles) tipOverlap += rectOverlapArea(rect, tr, 1.5);
             let softOverlap = 0;
-            for (const sr of softObstacles) {
-              softOverlap += rectOverlapArea(rect, sr, 1);
-            }
+            for (const sr of softObstacles) softOverlap += rectOverlapArea(rect, sr, 1);
 
-            // 現在点より内側に回り込みすぎないよう軽くペナルティ
             const inwardPenalty = ((lx - cx) * ux + (ly - cy) * uy) < 8 ? 35 : 0;
             const clampPenalty = Math.hypot(lx - rawLx, ly - rawLy) * 1.4;
             const distFromIdeal = Math.hypot(lx - idealX, ly - idealY);
-
             const cost =
               labelOverlap * 800 +
               tipOverlap * 180 +
@@ -540,9 +508,7 @@ export function renderVowelChart(canvas, state) {
             if (cost < bestCost) {
               bestCost = cost;
               best = { lx, ly, rect };
-              if (labelOverlap === 0 && tipOverlap === 0 && softOverlap === 0 && ext === 0 && dAng === 0) {
-                break;
-              }
+              if (labelOverlap === 0 && tipOverlap === 0 && softOverlap === 0 && ext === 0 && dAng === 0) break;
             }
           }
           if (best && bestCost < 4) break;
@@ -550,35 +516,16 @@ export function renderVowelChart(canvas, state) {
 
         if (best) {
           placedLabelRects.push(best.rect);
-
-          // 衝突回避で矢印先端から大きくずれた場合のみ薄い引き出し線で対応を明示
-          if (Math.hypot(best.lx - idealX, best.ly - idealY) > 12) {
-            const edgeX = Math.max(best.rect.x0, Math.min(best.rect.x1, tx));
-            const edgeY = Math.max(best.rect.y0, Math.min(best.rect.y1, ty));
-            ctx.strokeStyle = s.color;
-            ctx.globalAlpha = 0.45;
-            ctx.lineWidth = 0.9;
-            ctx.setLineDash([2, 2]);
-            ctx.beginPath();
-            ctx.moveTo(tx, ty);
-            ctx.lineTo(edgeX, edgeY);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.globalAlpha = 1;
-          }
-
           ctx.fillStyle = colors.bg;
-          ctx.globalAlpha = 0.88;
+          ctx.globalAlpha = 0.90;
           roundRectPath(ctx, best.rect.x0, best.rect.y0, tw, th, 3);
           ctx.fill();
           ctx.globalAlpha = 1;
-
           ctx.strokeStyle = s.color;
           ctx.globalAlpha = 0.35;
           ctx.lineWidth = 0.8;
           ctx.stroke();
           ctx.globalAlpha = 1;
-
           ctx.fillStyle = s.color;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -588,17 +535,17 @@ export function renderVowelChart(canvas, state) {
       ctx.restore();
     }
 
-    // 2. 目標母音への矢印
+    // 目標母音への矢印
     if (targetVowel && targetVowel.formants[voiceType]) {
       const tref = targetVowel.formants[voiceType];
       const tx = toX(tref.f2);
       const ty = toY(tref.f1);
-      if (Math.hypot(tx - cx, ty - cy) > 8) {
-        drawArrow(ctx, cx, cy, tx, ty, colors.targetColor, 2.8, 10, [6, 4]);
+      if (Math.hypot(tx - cx, ty - cy) > 10) {
+        drawArrow(ctx, cx, cy, tx, ty, colors.targetColor, 2.4, 9, [5, 4]);
       }
     }
 
-    // 3. 現在点マーカー
+    // 現在点マーカー（アクセント色）
     ctx.save();
     ctx.fillStyle = colors.accent;
     ctx.strokeStyle = colors.bg;
