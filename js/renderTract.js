@@ -339,12 +339,16 @@ function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
     drawArrowHead(ctx, x1, y1, ang01, 6.5, guideStroke);
     drawArrowHead(ctx, x0, y0, ang01 + Math.PI, 6.5, guideStroke);
 
+    ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
     if (g.endLabel) {
+      const ew = ctx.measureText(g.endLabel).width + 8;
+      const offX = Math.cos(ang01) * (ew * 0.42 + 8);
+      const offY = Math.sin(ang01) * 14;
       const r = drawGuideLabel(
         ctx,
         g.endLabel,
-        x1 + Math.cos(ang01) * 13,
-        y1 + Math.sin(ang01) * 13,
+        x1 + offX,
+        y1 + offY,
         colors,
         w,
         h
@@ -352,11 +356,14 @@ function drawActiveGuideAndReadout(ctx, handle, vp, colors, w, h) {
       if (r) guideLabelRects.push(r);
     }
     if (g.startLabel) {
+      const sw = ctx.measureText(g.startLabel).width + 8;
+      const offX = Math.cos(ang01) * (sw * 0.42 + 8);
+      const offY = Math.sin(ang01) * 14;
       const r = drawGuideLabel(
         ctx,
         g.startLabel,
-        x0 - Math.cos(ang01) * 13,
-        y0 - Math.sin(ang01) * 13,
+        x0 - offX,
+        y0 - offY,
         colors,
         w,
         h

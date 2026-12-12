@@ -21,7 +21,13 @@
  *   "Formantkarten des deutschen Vokalsystems."
  *   Institut für Sprache und Kommunikation, TU Berlin, Tabelle 1（オンライン公開資料、頁番号なし）.
  *   （標準ドイツ語 長単母音・男性69名・女性58名の平均 F1/F2。F3 は表に未収録のため null）
- *   採用母音: [i (/iː/), e (/eː/), ɛ (/ɛː/), a (/aː/), o (/oː/), u (/uː/), y (/yː/), ø (/øː/)]
+ *   採用母音: [i (/iː/), e (/eː/), ɛ (/ɛː/), a (/aː/), u (/uː/), y (/yː/), ø (/øː/)]
+ *   ※[o (/oː/)] の確認結果:
+ *     原典 PDF（static.tu.berlin）に直接アクセスして Tabelle 1 の値を検証できなかった。
+ *     二次引用（Holzapfel の HAW Hamburg 修士論文、Schwietering の Audio Developer Cheatsheet）では
+ *     男声 383/841 Hz・女声 440/889 Hz とされる一方、他文献の二次引用と食い違いも見られた。
+ *     代替候補の Pätzold & Simpson (1997) Table 4 も Web 上で男女双方の原表数値を直接確定できなかったため、
+ *     一次出典の表を確認できた値のみ収録する方針に従い [o] は null とする。
  *
  * [PS1997] Pätzold, M. & Simpson, A. P. (1997).
  *   "Acoustic analysis of German vowels in the Kiel Corpus of Read Speech."
@@ -59,7 +65,7 @@ export const VOWEL_SOURCES = Object.freeze({
     id: 'SS2006',
     shortLabel: 'Sendlmeier & Seebode (2006) Tabelle 1',
     citation: 'Sendlmeier, W. F. & Seebode, J. (2006). Formantkarten des deutschen Vokalsystems. TU Berlin, Tabelle 1（オンライン資料・頁番号なし）.',
-    note: '標準ドイツ語長母音（男性69名・女性58名平均 F1/F2）。[i e ɛ a o u y ø] の男女別値に採用。',
+    note: '標準ドイツ語長母音（男性69名・女性58名平均 F1/F2）。[i e ɛ a u y ø] の男女別値に採用（[o] は原典表で直接確認できず null）。',
   }),
   PS1997: Object.freeze({
     id: 'PS1997',
@@ -90,6 +96,12 @@ export const VOWEL_SOURCES = Object.freeze({
 
 export const VOWELS = Object.freeze([
   // --- 日本語 5 母音 (/a i ɯ e o/) : Yazawa & Kondo (2019), ICPhS 2019, pp. 671-675, Table 3 ---
+  // 各母音の音声学的分類:
+  //   height: 'close' | 'close-mid' | 'mid' | 'open-mid' | 'open'
+  //   backness: 'front' | 'central' | 'back'
+  //   rounding: 'rounded' | 'unrounded' | 'compressed'
+  //   ※ 日本語「う」は唇を丸めず縦に狭める圧縮（compressed; Okada 1999）。
+  //   ※ 日本語「あ」および独 /aː/・伊 /a/（ipa_a）は実測 F2 に基づき広中舌（open / central）とする。
   {
     id: 'ja_a',
     group: 'japanese',
@@ -97,6 +109,9 @@ export const VOWELS = Object.freeze([
     ipa: '/a/',
     displayLabel: 'あ /a/',
     nameJa: '日本語「あ」',
+    height: 'open',
+    backness: 'central',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       male: { f1: 687, f2: 1283, f3: null, sourceId: 'YK2019' },
@@ -110,6 +125,9 @@ export const VOWELS = Object.freeze([
     ipa: '/i/',
     displayLabel: 'い /i/',
     nameJa: '日本語「い」',
+    height: 'close',
+    backness: 'front',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       male: { f1: 301, f2: 2154, f3: null, sourceId: 'YK2019' },
@@ -123,6 +141,9 @@ export const VOWELS = Object.freeze([
     ipa: '/ɯ/',
     displayLabel: 'う /ɯ/',
     nameJa: '日本語「う」（非円唇・圧縮）',
+    height: 'close',
+    backness: 'back',
+    rounding: 'compressed',
     rounded: false,
     formants: {
       male: { f1: 348, f2: 1435, f3: null, sourceId: 'YK2019' },
@@ -136,6 +157,9 @@ export const VOWELS = Object.freeze([
     ipa: '/e/',
     displayLabel: 'え /e/',
     nameJa: '日本語「え」',
+    height: 'close-mid',
+    backness: 'front',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       male: { f1: 443, f2: 1947, f3: null, sourceId: 'YK2019' },
@@ -149,6 +173,9 @@ export const VOWELS = Object.freeze([
     ipa: '/o/',
     displayLabel: 'お /o/',
     nameJa: '日本語「お」',
+    height: 'close-mid',
+    backness: 'back',
+    rounding: 'rounded',
     rounded: true,
     formants: {
       male: { f1: 462, f2: 949, f3: null, sourceId: 'YK2019' },
@@ -157,7 +184,8 @@ export const VOWELS = Object.freeze([
   },
 
   // --- 合唱でよく使う母音 ([i e ɛ a ɑ ɔ o u y ø œ ə]) ---
-  // 標準ドイツ語長母音 [i e ɛ a o u y ø] は Sendlmeier & Seebode (2006) Tabelle 1（男性69名・女性58名）で統一
+  // 標準ドイツ語長母音 [i e ɛ a u y ø] は Sendlmeier & Seebode (2006) Tabelle 1（男性69名・女性58名）で統一
+  // ※ [o] は原典表で直接確認できなかったため null（詳細は当該エントリのコメント参照）
   {
     id: 'ipa_i',
     group: 'choral',
@@ -165,6 +193,9 @@ export const VOWELS = Object.freeze([
     ipa: '[i]',
     displayLabel: '[i]',
     nameJa: '狭前舌非円唇（独 iː / 伊・仏 i）',
+    height: 'close',
+    backness: 'front',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       // Sendlmeier & Seebode (2006) Tabelle 1, /iː/
@@ -179,6 +210,9 @@ export const VOWELS = Object.freeze([
     ipa: '[e]',
     displayLabel: '[e]',
     nameJa: '半狭前舌非円唇（独 eː / 伊 閉e）',
+    height: 'close-mid',
+    backness: 'front',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       // Sendlmeier & Seebode (2006) Tabelle 1, /eː/
@@ -193,6 +227,9 @@ export const VOWELS = Object.freeze([
     ipa: '[ɛ]',
     displayLabel: '[ɛ]',
     nameJa: '半広前舌非円唇（独 ɛː / 伊 開e）',
+    height: 'open-mid',
+    backness: 'front',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       // Sendlmeier & Seebode (2006) Tabelle 1, /ɛː/
@@ -207,6 +244,9 @@ export const VOWELS = Object.freeze([
     ipa: '[a]',
     displayLabel: '[a]',
     nameJa: '広母音（明るいア：独 aː / 伊 a）',
+    height: 'open',
+    backness: 'central',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       // Sendlmeier & Seebode (2006) Tabelle 1, /aː/
@@ -221,6 +261,9 @@ export const VOWELS = Object.freeze([
     ipa: '[ɑ]',
     displayLabel: '[ɑ]',
     nameJa: '広後舌非円唇（深いア：英 father）',
+    height: 'open',
+    backness: 'back',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       // Peterson & Barney (1952) Table II (p. 183), /ɑ/
@@ -235,6 +278,9 @@ export const VOWELS = Object.freeze([
     ipa: '[ɔ]',
     displayLabel: '[ɔ]',
     nameJa: '半広後舌円唇（英 awed / 伊 開o）',
+    height: 'open-mid',
+    backness: 'back',
+    rounding: 'rounded',
     rounded: true,
     formants: {
       // Peterson & Barney (1952) Table II (p. 183), /ɔ/
@@ -249,11 +295,22 @@ export const VOWELS = Object.freeze([
     ipa: '[o]',
     displayLabel: '[o]',
     nameJa: '半狭後舌円唇（独 oː / 伊 閉o）',
+    height: 'close-mid',
+    backness: 'back',
+    rounding: 'rounded',
     rounded: true,
     formants: {
-      // Sendlmeier & Seebode (2006) Tabelle 1, /oː/
-      male: { f1: 383, f2: 841, f3: null, sourceId: 'SS2006' },
-      female: { f1: 440, f2: 889, f3: null, sourceId: 'SS2006' },
+      // 出典確認結果（2026-12）:
+      // 従来記載の男声 383/841 Hz・女声 440/889 Hz は二次引用（HAW Hamburg 修士論文、Schwietering）では
+      // Sendlmeier & Seebode (2006) Tabelle 1 由来とされるが、TU Berlin 原典 PDF の表に直接アクセスして
+      // 確認できなかった（別調査でも未確認）。代替の Pätzold & Simpson (1997) Table 4 等も男女双方の
+      // 原表数値を直接検証できなかったため、一次出典未確認として null とする。
+      male: null,
+      female: null,
+    },
+    missingReason: {
+      male: 'Sendlmeier & Seebode (2006) 原典表および代替一次出典の表で [o] の値を直接確認できなかったため基準値未収録。',
+      female: 'Sendlmeier & Seebode (2006) 原典表および代替一次出典の表で [o] の値を直接確認できなかったため基準値未収録。',
     },
   },
   {
@@ -263,6 +320,9 @@ export const VOWELS = Object.freeze([
     ipa: '[u]',
     displayLabel: '[u]',
     nameJa: '狭後舌円唇（独 uː / 伊 u）',
+    height: 'close',
+    backness: 'back',
+    rounding: 'rounded',
     rounded: true,
     formants: {
       // Sendlmeier & Seebode (2006) Tabelle 1, /uː/
@@ -277,6 +337,9 @@ export const VOWELS = Object.freeze([
     ipa: '[y]',
     displayLabel: '[y]',
     nameJa: '狭前舌円唇（独 長ü / 仏 u）',
+    height: 'close',
+    backness: 'front',
+    rounding: 'rounded',
     rounded: true,
     formants: {
       // Sendlmeier & Seebode (2006) Tabelle 1, /yː/
@@ -291,6 +354,9 @@ export const VOWELS = Object.freeze([
     ipa: '[ø]',
     displayLabel: '[ø]',
     nameJa: '半狭前舌円唇（独 長ö / 仏 peu）',
+    height: 'close-mid',
+    backness: 'front',
+    rounding: 'rounded',
     rounded: true,
     formants: {
       // Sendlmeier & Seebode (2006) Tabelle 1, /øː/
@@ -305,6 +371,9 @@ export const VOWELS = Object.freeze([
     ipa: '[œ]',
     displayLabel: '[œ]',
     nameJa: '半広前舌円唇（独 短ö / 仏 peur）',
+    height: 'open-mid',
+    backness: 'front',
+    rounding: 'rounded',
     rounded: true,
     formants: {
       // Pätzold & Simpson (1997) AIPUK 32, Table 4 (p. 229), /œ/（F3 は二次引用間で不一致のため null）
@@ -319,6 +388,9 @@ export const VOWELS = Object.freeze([
     ipa: '[ə]',
     displayLabel: '[ə]',
     nameJa: '中舌中央母音（シュワ）',
+    height: 'mid',
+    backness: 'central',
+    rounding: 'unrounded',
     rounded: false,
     formants: {
       // 成人男性 [ə] の一次平均値表を確認できなかったため未収録（仮プリセットは中立全0）

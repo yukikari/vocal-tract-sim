@@ -57,10 +57,17 @@ test('未確認データは null と理由が明記され、日本語5母音と 
   assert.equal(jaA.formants.male.sourceId, 'YK2019');
   assert.equal(jaA.formants.female.sourceId, 'YK2019');
 
+  const ipaU = getVowelById('ipa_u');
+  assert.ok(ipaU.formants.male && ipaU.formants.female);
+  assert.equal(ipaU.formants.male.sourceId, 'SS2006');
+  assert.equal(ipaU.formants.female.sourceId, 'SS2006');
+
+  // [o] は原典表で直接確認できなかったため null と理由を明記
   const ipaO = getVowelById('ipa_o');
-  assert.ok(ipaO.formants.male && ipaO.formants.female);
-  assert.equal(ipaO.formants.male.sourceId, 'SS2006');
-  assert.equal(ipaO.formants.female.sourceId, 'SS2006');
+  assert.equal(ipaO.formants.male, null);
+  assert.equal(ipaO.formants.female, null);
+  assert.ok(ipaO.missingReason && typeof ipaO.missingReason.male === 'string');
+  assert.ok(ipaO.missingReason && typeof ipaO.missingReason.female === 'string');
 
   const schwa = getVowelById('ipa_schwa');
   assert.equal(schwa.formants.male, null);

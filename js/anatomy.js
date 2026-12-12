@@ -936,11 +936,7 @@ export function buildAnatomyGeometry(tract) {
     jawHandle,
     jawRefHandleMale: STATIC_ANATOMY_MALE.chinRef.handle,
     jawShiftY: chinShiftY,
-    tongueTip: tipSurf,
     lipHandle: { x: lLipTip.x + 0.12 * lScale, y: lowerLip.y - 0.12 * lScale },
-    larynxHandle: { x: neckFrontX - 0.04 * lScale, y: adamsAppleY },
-    neckFrontX,
-    adamsAppleY,
     lScale,
   };
 

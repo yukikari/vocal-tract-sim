@@ -110,15 +110,18 @@ test('声道逆推定の結果を順計算したフォルマントが入力フ�
 
     assert.ok(inv && inv.params, `${tc.label}: 逆推定パラメータが得られること`);
 
-    // 強い正則化により喉頭・喉頭管が極端に振れないこと
+    // 4パラメータ最適化のため舌尖=0、lipOpen=-lipRound, lipProtrusion=+lipRound、喉頭・喉頭管は固定値（既定0）
+    assert.equal(inv.params.tongueTipHeight, 0, `${tc.label}: tongueTipHeight は 0 固定であること`);
     assert.ok(
-      Math.abs(inv.params.larynxHeight) <= 0.35,
-      `${tc.label}: larynxHeight=${inv.params.larynxHeight} が大きく変えられていないこと`
+      Math.abs(inv.params.lipOpen + inv.params.lipRound) < 1e-9,
+      `${tc.label}: lipOpen が -lipRound と一致すること`
     );
     assert.ok(
-      Math.abs(inv.params.epilarynxNarrow) <= 0.35,
-      `${tc.label}: epilarynxNarrow=${inv.params.epilarynxNarrow} が大きく変えられていないこと`
+      Math.abs(inv.params.lipProtrusion - inv.params.lipRound) < 1e-9,
+      `${tc.label}: lipProtrusion が +lipRound と一致すること`
     );
+    assert.equal(inv.params.larynxHeight, 0, `${tc.label}: larynxHeight は固定値 0 であること`);
+    assert.equal(inv.params.epilarynxNarrow, 0, `${tc.label}: epilarynxNarrow は固定値 0 であること`);
 
     // 順計算でフォルマントを再検証
     const tract = computeVocalTract(inv.params, tc.voiceType);
@@ -144,6 +147,15 @@ test('声道逆推定の結果を順計算したフォルマントが入力フ�
       `${tc.label}: 順計算 F2=${fm[1].freq.toFixed(1)} Hz が入力 ${tc.target.f2} Hz の 5% 以内 (誤差 ${(errF2 * 100).toFixed(2)}%)`
     );
   }
+
+  // UI の喉頭・喉頭管設定（fixedParams）が逆推定でも保持されること
+  const invFixed = estimateTractFromFormants({ f1: 660, f2: 1230, f3: null }, 'male', {
+    presets: PRESETS,
+    fixedParams: { larynxHeight: -0.4, epilarynxNarrow: 0.5 },
+  });
+  assert.equal(invFixed.params.larynxHeight, -0.4);
+  assert.equal(invFixed.params.epilarynxNarrow, 0.5);
+  assert.equal(invFixed.params.tongueTipHeight, 0);
 });
 
 test('f0 400 Hz の高い合成音では f0 を正しく検出し「信頼度低」になる', () => {

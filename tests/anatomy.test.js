@@ -19,7 +19,9 @@ import {
   HANDLE_SPECS,
   applyHandleDrag,
   applyHandleKeyStep,
+  attachTractInteraction,
   computeHandles,
+  computeLipHandleForRoundCm,
   computeTractViewport,
   getHandleResetPatch,
   hitTestHandles,
@@ -167,7 +169,8 @@ test('つまみは見た目 14〜18px・当たり判定 44px 以上で、ドラ�
   const anatomy = buildAnatomyGeometry(tract);
   const vp = computeTractViewport(390, 360, getTractViewBox('male'));
   const handles = computeHandles(tract, anatomy, vp);
-  assert.equal(handles.length, 5);
+  assert.equal(handles.length, 3);
+  assert.deepEqual(handles.map((h) => h.id), ['jaw', 'tongue', 'lip']);
 
   const byId = Object.fromEntries(handles.map((h) => [h.id, h]));
 
@@ -184,33 +187,27 @@ test('つまみは見た目 14〜18px・当たり判定 44px 以上で、ドラ�
   assert.ok(tonguePatch.tongueFrontBack > 0.3);
   assert.ok(tonguePatch.tongueHeight > 0.3);
 
-  // 舌尖：上へドラッグ → tongueTipHeight 増加
-  const tipPatch = applyHandleDrag(
-    'tip',
-    { startParams: neutral, startPointerCm: { x: byId.tip.cmX, y: byId.tip.cmY } },
-    { x: byId.tip.cmX, y: byId.tip.cmY + 0.5 },
-    anatomy
-  );
-  assert.ok(tipPatch.tongueTipHeight > 0.3);
-
-  // 唇：下へドラッグ → lipOpen 増加、左（前）へ → lipProtrusion 増加
-  const lipPatch = applyHandleDrag(
+  // 唇：左・上（丸める方向）へドラッグ → lipRound > 0、lipOpen = -lipRound、lipProtrusion = +lipRound
+  const lipRoundPatch = applyHandleDrag(
     'lip',
     { startParams: neutral, startPointerCm: { x: byId.lip.cmX, y: byId.lip.cmY } },
-    { x: byId.lip.cmX - 0.45, y: byId.lip.cmY - 0.55 },
+    { x: byId.lip.cmX - 0.6, y: byId.lip.cmY + 0.6 },
     anatomy
   );
-  assert.ok(lipPatch.lipProtrusion > 0.3);
-  assert.ok(lipPatch.lipOpen > 0.3);
+  assert.ok(lipRoundPatch.lipRound > 0.3);
+  assert.ok(Math.abs(lipRoundPatch.lipOpen + lipRoundPatch.lipRound) < 1e-12);
+  assert.ok(Math.abs(lipRoundPatch.lipProtrusion - lipRoundPatch.lipRound) < 1e-12);
 
-  // 喉頭：上へドラッグ → larynxHeight 増加
-  const larynxPatch = applyHandleDrag(
-    'larynx',
-    { startParams: neutral, startPointerCm: { x: byId.larynx.cmX, y: byId.larynx.cmY } },
-    { x: byId.larynx.cmX, y: byId.larynx.cmY + 0.5 },
+  // 唇：右・下（横に引く方向）へドラッグ → lipRound < 0
+  const lipSpreadPatch = applyHandleDrag(
+    'lip',
+    { startParams: neutral, startPointerCm: { x: byId.lip.cmX, y: byId.lip.cmY } },
+    { x: byId.lip.cmX + 0.4, y: byId.lip.cmY - 0.5 },
     anatomy
   );
-  assert.ok(larynxPatch.larynxHeight > 0.3);
+  assert.ok(lipSpreadPatch.lipRound < -0.3);
+  assert.ok(Math.abs(lipSpreadPatch.lipOpen + lipSpreadPatch.lipRound) < 1e-12);
+  assert.ok(Math.abs(lipSpreadPatch.lipProtrusion - lipSpreadPatch.lipRound) < 1e-12);
 
   // 顎：下方向（弧に沿って）へドラッグ → jawOpen 増加
   const jawStartAng = Math.atan2(byId.jaw.cmY - anatomy.tmj.y, byId.jaw.cmX - anatomy.tmj.x);
@@ -229,10 +226,8 @@ test('つまみは見た目 14〜18px・当たり判定 44px 以上で、ドラ�
 
   // ダブルタップリセットが該当つまみのパラメータのみ返すこと
   assert.deepEqual(getHandleResetPatch('tongue'), { tongueFrontBack: 0, tongueHeight: 0 });
-  assert.deepEqual(getHandleResetPatch('lip'), { lipOpen: 0, lipProtrusion: 0 });
+  assert.deepEqual(getHandleResetPatch('lip'), { lipRound: 0, lipOpen: 0, lipProtrusion: 0 });
   assert.deepEqual(getHandleResetPatch('jaw'), { jawOpen: 0 });
-  assert.deepEqual(getHandleResetPatch('tip'), { tongueTipHeight: 0 });
-  assert.deepEqual(getHandleResetPatch('larynx'), { larynxHeight: 0 });
 });
 
 test('初期表示（ja_a）および顎閉を含む各状態で下の前歯の上端が声道の下側の壁より上に出ない', () => {
@@ -297,7 +292,7 @@ test('近接つまみの当たり半径縮小・唇ドラッグ逆算・顎回�
     }
   }
 
-  // 2. 唇つまみのドラッグ逆算は正側・負側とも実際の唇位置と一致し、ガイド枠も実可動域と一致する
+  // 2. 唇つまみは1方向（lipRound: 横に引く -1 ↔ 丸める +1）のガイド線とドラッグ逆算が一致する
   const neutral = createNeutralParams();
   const baseTract = computeVocalTract(neutral, 'male');
   const baseGeom = buildAnatomyGeometry(baseTract);
@@ -305,34 +300,32 @@ test('近接つまみの当たり半径縮小・唇ドラッグ逆算・顎回�
   const baseHandles = computeHandles(baseTract, baseGeom, vp);
   const lipH = baseHandles.find((h) => h.id === 'lip');
 
+  assert.equal(lipH.guide.type, 'line1d');
+  assert.equal(lipH.guide.startLabel, '横に引く');
+  assert.equal(lipH.guide.endLabel, '丸める');
+
+  const lipNegEnd = computeLipHandleForRoundCm(-1, 0, 'male');
+  const lipPosEnd = computeLipHandleForRoundCm(1, 0, 'male');
+  assert.ok(Math.abs(lipH.guide.x0Cm - lipNegEnd.x) < 1e-6);
+  assert.ok(Math.abs(lipH.guide.y0Cm - lipNegEnd.y) < 1e-6);
+  assert.ok(Math.abs(lipH.guide.x1Cm - lipPosEnd.x) < 1e-6);
+  assert.ok(Math.abs(lipH.guide.y1Cm - lipPosEnd.y) < 1e-6);
+
   const posPatch = applyHandleDrag(
     'lip',
     { startParams: neutral, startPointerCm: { x: lipH.cmX, y: lipH.cmY } },
-    { x: lipH.cmX - 0.56, y: lipH.cmY - 0.475 },
+    { x: lipPosEnd.x, y: lipPosEnd.y },
     baseGeom
   );
-  const posGeom = buildAnatomyGeometry(computeVocalTract({ ...neutral, ...posPatch }, 'male'));
-  assert.ok(Math.abs(posGeom.handlesMeta.lipHandle.x - (lipH.cmX - 0.56)) < 1e-6);
-  assert.ok(Math.abs(posGeom.handlesMeta.lipHandle.y - (lipH.cmY - 0.475)) < 1e-6);
+  assert.ok(Math.abs(posPatch.lipRound - 1) < 1e-6);
 
   const negPatch = applyHandleDrag(
     'lip',
     { startParams: neutral, startPointerCm: { x: lipH.cmX, y: lipH.cmY } },
-    { x: lipH.cmX + 0.285, y: lipH.cmY + 0.575 },
+    { x: lipNegEnd.x, y: lipNegEnd.y },
     baseGeom
   );
-  const negGeom = buildAnatomyGeometry(computeVocalTract({ ...neutral, ...negPatch }, 'male'));
-  assert.ok(Math.abs(negGeom.handlesMeta.lipHandle.x - (lipH.cmX + 0.285)) < 1e-6);
-  assert.ok(Math.abs(negGeom.handlesMeta.lipHandle.y - (lipH.cmY + 0.575)) < 1e-6);
-
-  const lipProtrMax = buildAnatomyGeometry(computeVocalTract({ lipProtrusion: 1 }, 'male')).handlesMeta.lipHandle.x;
-  const lipProtrMin = buildAnatomyGeometry(computeVocalTract({ lipProtrusion: -1 }, 'male')).handlesMeta.lipHandle.x;
-  const lipOpenMax = buildAnatomyGeometry(computeVocalTract({ lipOpen: 1 }, 'male')).handlesMeta.lipHandle.y;
-  const lipOpenMin = buildAnatomyGeometry(computeVocalTract({ lipOpen: -1 }, 'male')).handlesMeta.lipHandle.y;
-  assert.ok(Math.abs(lipH.guide.xLeftCm - lipProtrMax) < 1e-6);
-  assert.ok(Math.abs(lipH.guide.xRightCm - lipProtrMin) < 1e-6);
-  assert.ok(Math.abs(lipH.guide.yBotCm - lipOpenMax) < 1e-6);
-  assert.ok(Math.abs(lipH.guide.yTopCm - lipOpenMin) < 1e-6);
+  assert.ok(Math.abs(negPatch.lipRound + 1) < 1e-6);
 
   // 3. 顎ガイド円弧の回転中心は chinShiftY が発生しても anatomy.tmj に一致する
   const shiftedTract = computeVocalTract({ jawOpen: -1, lipOpen: 1 }, 'male');
@@ -346,6 +339,81 @@ test('近接つまみの当たり半径縮小・唇ドラッグ逆算・顎回�
   assert.deepEqual(applyHandleKeyStep('tongue', 'ArrowLeft', neutral), { tongueFrontBack: 0.05 });
   assert.deepEqual(applyHandleKeyStep('tongue', 'ArrowDown', neutral), { tongueHeight: -0.05 });
   assert.deepEqual(applyHandleKeyStep('jaw', 'ArrowDown', { jawOpen: 0.98 }), { jawOpen: 1 });
-  assert.deepEqual(applyHandleKeyStep('lip', 'ArrowUp', neutral), { lipOpen: -0.05 });
-  assert.deepEqual(applyHandleKeyStep('larynx', 'ArrowUp', neutral), { larynxHeight: 0.05 });
+  assert.deepEqual(applyHandleKeyStep('lip', 'ArrowLeft', neutral), { lipRound: 0.05, lipOpen: -0.05, lipProtrusion: 0.05 });
+  assert.deepEqual(applyHandleKeyStep('lip', 'ArrowRight', neutral), { lipRound: -0.05, lipOpen: 0.05, lipProtrusion: -0.05 });
+});
+
+test('つまみの微小ドラッグ（3〜8 px）はタップ扱いにせず onDragEnd を呼ぶ（H2）', () => {
+  const listeners = new Map();
+  const mockCanvas = {
+    style: { cursor: 'default' },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 360 }),
+    addEventListener: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener: (type, fn) => {
+      const arr = listeners.get(type);
+      if (!arr) return;
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    },
+    setPointerCapture: () => {},
+    hasPointerCapture: () => false,
+    releasePointerCapture: () => {},
+  };
+  const emit = (type, ev) => {
+    for (const fn of listeners.get(type) || []) {
+      fn({ preventDefault() {}, ...ev });
+    }
+  };
+
+  const params = createNeutralParams();
+  const tract = computeVocalTract(params, 'male');
+  const anatomy = buildAnatomyGeometry(tract);
+  const viewport = computeTractViewport(390, 360, getTractViewBox('male'));
+  const handles = computeHandles(tract, anatomy, viewport);
+  const tongue = handles.find((h) => h.id === 'tongue');
+
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancelRaf = globalThis.cancelAnimationFrame;
+  let nextRafId = 1;
+  globalThis.requestAnimationFrame = () => nextRafId++;
+  globalThis.cancelAnimationFrame = () => {};
+
+  const events = { frames: 0, ends: 0, resets: 0 };
+  const ctrl = attachTractInteraction(mockCanvas, {
+    getContext: () => ({ handles, anatomy, viewport, params }),
+    onActiveChange: () => {},
+    onDragFrame: () => { events.frames++; },
+    onDragEnd: () => { events.ends++; },
+    onResetHandle: () => { events.resets++; },
+  });
+
+  try {
+    // 1. 5 px だけ動かして離す（3 px 以上 8 px 以下）→ ドラッグ扱いになり onDragFrame と onDragEnd が呼ばれる
+    emit('pointerdown', { pointerId: 1, button: 0, pointerType: 'touch', clientX: tongue.px, clientY: tongue.py });
+    emit('pointermove', { pointerId: 1, pointerType: 'touch', clientX: tongue.px + 5, clientY: tongue.py });
+    emit('pointerup', { pointerId: 1, pointerType: 'touch', clientX: tongue.px + 5, clientY: tongue.py });
+    assert.equal(events.frames, 1, '5 px 移動で pendingPatch が反映されること');
+    assert.equal(events.ends, 1, '5 px 移動後に onDragEnd が呼ばれること');
+    assert.equal(events.resets, 0, 'タップ扱いにならないこと');
+
+    // 直後に1回タップしてもダブルタップリセットにならない（前回がドラッグのため）
+    emit('pointerdown', { pointerId: 2, button: 0, pointerType: 'touch', clientX: tongue.px, clientY: tongue.py });
+    emit('pointermove', { pointerId: 2, pointerType: 'touch', clientX: tongue.px + 1.5, clientY: tongue.py });
+    emit('pointerup', { pointerId: 2, pointerType: 'touch', clientX: tongue.px + 1.5, clientY: tongue.py });
+    assert.equal(events.frames, 1, '1.5 px 移動はデッドゾーン内で動かさないこと');
+    assert.equal(events.ends, 1, 'タップでは onDragEnd を呼ばないこと');
+    assert.equal(events.resets, 0, 'ドラッグ直後の1回タップでリセットされないこと');
+
+    // 2回目のタップでダブルタップリセットが発火する
+    emit('pointerdown', { pointerId: 3, button: 0, pointerType: 'touch', clientX: tongue.px, clientY: tongue.py });
+    emit('pointerup', { pointerId: 3, pointerType: 'touch', clientX: tongue.px, clientY: tongue.py });
+    assert.equal(events.resets, 1, '連続2回タップで onResetHandle が呼ばれること');
+  } finally {
+    ctrl.destroy();
+    globalThis.requestAnimationFrame = origRaf;
+    globalThis.cancelAnimationFrame = origCancelRaf;
+  }
 });

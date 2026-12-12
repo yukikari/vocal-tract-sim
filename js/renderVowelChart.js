@@ -14,7 +14,7 @@
  *   - A/B 比較点と A→B 矢印
  */
 
-import { hzToBark } from './vowelData.js';
+import { hzToBark, barkToHz } from './vowelData.js';
 
 function setupHiDpiCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
@@ -128,6 +128,8 @@ export function renderVowelChart(canvas, state) {
     currentF1 = null,
     currentF2 = null,
     targetVowel = null,
+    activeTarget = null,
+    isInsideTarget = false,
     sensitivities = [],
     showSensitivities = false,
     formantsA = null,
@@ -150,7 +152,11 @@ export function renderVowelChart(canvas, state) {
   const plotH = Math.max(40, h - padT - padB);
 
   const f1Min = 200;
-  const f1Max = voiceType === 'female' ? 1050 : 920;
+  const baseF1Max = voiceType === 'female' ? 1050 : 920;
+  const activeTargetF1 = activeTarget && Number.isFinite(activeTarget.f1) ? activeTarget.f1 : null;
+  const f1Max = activeTargetF1 && activeTargetF1 > baseF1Max - 60
+    ? Math.min(1380, Math.ceil((activeTargetF1 + 110) / 50) * 50)
+    : baseF1Max;
   const f2Min = 550;
   const f2Max = voiceType === 'female' ? 3050 : 2650;
 
@@ -333,16 +339,91 @@ export function renderVowelChart(canvas, state) {
     ctx.restore();
   };
 
+  // 目標の許容楕円（Bark 空間で半径 radiusF1Bark × radiusF2Bark の楕円を描画）
+  if (activeTarget && Number.isFinite(activeTarget.f1) && Number.isFinite(activeTarget.f2)) {
+    const r1 = Number.isFinite(activeTarget.radiusF1Bark) ? activeTarget.radiusF1Bark : 0.35;
+    const r2 = Number.isFinite(activeTarget.radiusF2Bark) ? activeTarget.radiusF2Bark : 0.35;
+    const b1c = hzToBark(activeTarget.f1);
+    const b2c = hzToBark(activeTarget.f2);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, padT, plotW, plotH);
+    ctx.clip();
+
+    ctx.beginPath();
+    const segs = 48;
+    for (let i = 0; i <= segs; i++) {
+      const th = (2 * Math.PI * i) / segs;
+      const ef1 = barkToHz(b1c + r1 * Math.sin(th));
+      const ef2 = barkToHz(b2c + r2 * Math.cos(th));
+      const ex = padL + rawTx(ef2) * plotW;
+      const ey = padT + rawTy(ef1) * plotH;
+      if (i === 0) ctx.moveTo(ex, ey);
+      else ctx.lineTo(ex, ey);
+    }
+    ctx.closePath();
+    ctx.fillStyle = colors.targetColor;
+    ctx.globalAlpha = isInsideTarget ? 0.22 : 0.13;
+    ctx.fill();
+    ctx.globalAlpha = isInsideTarget ? 0.92 : 0.72;
+    ctx.strokeStyle = colors.targetColor;
+    ctx.lineWidth = isInsideTarget ? 2.2 : 1.6;
+    ctx.setLineDash(isInsideTarget ? [] : [4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 音高調整で目標 F1 が基準から上がった場合（母音図上では下方向へ移動）、基準点→調整後目標の移動を控えめな点線で結ぶ
+    if (
+      activeTarget.pitchAdjusted &&
+      Number.isFinite(activeTarget.f1Base) &&
+      Number.isFinite(activeTarget.f2Base)
+    ) {
+      const bx = padL + rawTx(activeTarget.f2Base) * plotW;
+      const by = padT + rawTy(activeTarget.f1Base) * plotH;
+      const tx = padL + rawTx(activeTarget.f2) * plotW;
+      const ty = padT + rawTy(activeTarget.f1) * plotH;
+      ctx.strokeStyle = colors.targetColor;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 調整後の目標中心マーカー
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = colors.targetColor;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   ctx.save();
+  const activeTargetId = activeTarget ? activeTarget.id : (targetVowel ? targetVowel.id : null);
   for (const v of vowels) {
-    const ref = v.formants[voiceType];
-    if (!ref) continue;
-    const isTarget = targetVowel && targetVowel.id === v.id;
+    const vf1 = Number.isFinite(v.f1Base)
+      ? v.f1Base
+      : Number.isFinite(v.f1)
+        ? v.f1
+        : (v.formants && v.formants[voiceType] ? v.formants[voiceType].f1 : null);
+    const vf2 = Number.isFinite(v.f2Base)
+      ? v.f2Base
+      : Number.isFinite(v.f2)
+        ? v.f2
+        : (v.formants && v.formants[voiceType] ? v.formants[voiceType].f2 : null);
+    if (!Number.isFinite(vf1) || !Number.isFinite(vf2)) continue;
+
+    const isTarget = activeTargetId === v.id;
     const isJa = v.group === 'japanese';
     const baseR = compact ? 10 : 11;
     const r = isTarget ? baseR + 2.5 : baseR;
-    const x = Math.max(padL + r + 1, Math.min(padL + plotW - r - 1, toX(ref.f2)));
-    const y = Math.max(padT + r + 1, Math.min(padT + plotH - r - 1, toY(ref.f1)));
+    const x = Math.max(padL + r + 1, Math.min(padL + plotW - r - 1, toX(vf2)));
+    const y = Math.max(padT + r + 1, Math.min(padT + plotH - r - 1, toY(vf1)));
 
     if (isJa) {
       roundRectPath(ctx, x - r, y - r * 0.85, r * 2, r * 1.7, 5);
@@ -370,7 +451,7 @@ export function renderVowelChart(canvas, state) {
     ctx.textBaseline = 'middle';
     ctx.fillText(v.symbol, x, y + 0.5);
 
-    hitTargets.push({ vowel: v, x, y, r: Math.max(22, r + 10) });
+    hitTargets.push({ vowel: v.vowel || v, targetId: v.id, x, y, r: Math.max(22, r + 10) });
     softObstacles.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
   }
   ctx.restore();
@@ -642,11 +723,15 @@ export function renderVowelChart(canvas, state) {
       ctx.restore();
     }
 
-    // 目標母音への矢印
-    if (targetVowel && targetVowel.formants[voiceType]) {
-      const tref = targetVowel.formants[voiceType];
-      const tx = toX(tref.f2);
-      const ty = toY(tref.f1);
+    // 目標母音への矢印（許容楕円の外にあるときのみ表示）
+    const arrowTarget = (activeTarget && Number.isFinite(activeTarget.f1) && Number.isFinite(activeTarget.f2))
+      ? activeTarget
+      : (targetVowel && targetVowel.formants && targetVowel.formants[voiceType]
+        ? targetVowel.formants[voiceType]
+        : null);
+    if (arrowTarget && !isInsideTarget) {
+      const tx = toX(arrowTarget.f2);
+      const ty = toY(arrowTarget.f1);
       if (Math.hypot(tx - cx, ty - cy) > 10) {
         drawArrow(ctx, cx, cy, tx, ty, colors.targetColor, 2.4, 9, [5, 4]);
       }

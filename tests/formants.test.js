@@ -135,8 +135,12 @@ test('感度計算は基準値と摂動値で同じ df を使い、目標母音�
   const cur = { f1: fm[0].freq, f2: fm[1].freq };
   const sensWithBase = computeFormantSensitivities(params, 'male', cur, { df: 10, baseDf: 10 });
   const sensAutoBase = computeFormantSensitivities(params, 'male', null, { df: 10 });
-  assert.equal(sensWithBase.length, 8);
-  assert.equal(sensAutoBase.length, 8);
+  assert.equal(sensWithBase.length, 4);
+  assert.equal(sensAutoBase.length, 4);
+  assert.deepEqual(
+    sensWithBase.map((s) => s.key),
+    ['jawOpen', 'tongueFrontBack', 'tongueHeight', 'lipRound']
+  );
 
   // 同じ df=10 なので境界パラメータでも基準値再利用と内部計算が一致する
   const jawA = sensWithBase.find((s) => s.key === 'jawOpen');
@@ -151,6 +155,10 @@ test('感度計算は基準値と摂動値で同じ df を使い、目標母音�
   for (const s of rec.suggestions) {
     assert.ok(typeof s.instruction === 'string' && s.instruction.length > 0);
   }
+
+  // 許容楕円内のときは isClose = true
+  const recInside = recommendAdjustments(cur, cur, sensWithBase, { radiusF1Bark: 0.35, radiusF2Bark: 0.35 });
+  assert.equal(recInside.isClose, true);
 });
 
 test('声門音源 Rosenberg パルスと音名表記の基本検証', () => {

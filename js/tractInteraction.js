@@ -1,8 +1,9 @@
 /**
  * 声道図の直接操作（つまみ）モジュール
  *
- * ジオメトリ計算・ヒット判定・ドラッグ逆写像・ダブルタップリセットの純粋関数と、
- * Pointer Events + requestAnimationFrame バッチ更新を行う Canvas インタラクション制御を提供する。
+ * 顎・舌・唇の3つのつまみについて、ジオメトリ計算・ヒット判定・ドラッグ逆写像・
+ * ダブルタップリセットの純粋関数と、Pointer Events + requestAnimationFrame バッチ更新を行う
+ * Canvas インタラクション制御を提供する。
  */
 
 import { D_MIN_CM, VOICE_TYPES, clamp } from './articulator.js';
@@ -11,13 +12,12 @@ import {
   computeJawAngle,
   getLengthScale,
 } from './anatomy.js';
+import { extractLipRound } from './presets.js';
 
 export const HANDLE_SPECS = Object.freeze([
   { id: 'jaw', label: '顎', params: ['jawOpen'], radiusPx: 8, hitRadiusPx: 24 },
   { id: 'tongue', label: '舌', params: ['tongueFrontBack', 'tongueHeight'], radiusPx: 8.5, hitRadiusPx: 25 },
-  { id: 'tip', label: '舌尖', params: ['tongueTipHeight'], radiusPx: 7, hitRadiusPx: 22 },
-  { id: 'lip', label: '唇', params: ['lipOpen', 'lipProtrusion'], radiusPx: 8, hitRadiusPx: 24 },
-  { id: 'larynx', label: '喉頭', params: ['larynxHeight'], radiusPx: 8, hitRadiusPx: 24 },
+  { id: 'lip', label: '唇', params: ['lipRound'], radiusPx: 8, hitRadiusPx: 24 },
 ]);
 
 export const TONGUE_PAD_MALE = Object.freeze({
@@ -38,14 +38,6 @@ export const KEY_STEP = 0.05;
 export const DRAG_SPANS_MALE = Object.freeze({
   tongueX: TONGUE_PAD_MALE.spanX,
   tongueY: TONGUE_PAD_MALE.spanY,
-  tipY: 0.95,
-  lipX: LIP_X_SPAN_POS_MALE,
-  lipXPos: LIP_X_SPAN_POS_MALE,
-  lipXNeg: LIP_X_SPAN_NEG_MALE,
-  lipY: LIP_Y_SPAN_POS_MALE,
-  lipYPos: LIP_Y_SPAN_POS_MALE,
-  lipYNeg: LIP_Y_SPAN_NEG_MALE,
-  larynxY: 0.95,
 });
 
 /**
@@ -70,6 +62,14 @@ export function computeLipHandleCm(lipOpen, lipProtrusion, jawOpen = 0, voiceTyp
 }
 
 /**
+ * lipRound（-1=横に引く 〜 +1=丸めて突き出す）に対応する唇つまみ座標（cm）を返す。
+ */
+export function computeLipHandleForRoundCm(lipRound = 0, jawOpen = 0, voiceType = 'male') {
+  const lr = clamp(Number(lipRound) || 0, -1, 1);
+  return computeLipHandleCm(-lr, lr, jawOpen, voiceType);
+}
+
+/**
  * 近接するつまみ同士の当たり判定が重ならないよう、中心間距離の半分以下に半径を縮める。
  */
 function resolveNonOverlappingHitRadii(handles) {
@@ -88,7 +88,7 @@ function resolveNonOverlappingHitRadii(handles) {
 }
 
 const DOUBLE_TAP_MS = 340;
-const TAP_MOVE_LIMIT_PX = 8;
+const DRAG_START_THRESHOLD_PX = 3;
 
 /**
  * Canvas 寸法と viewBox から cm ⇔ px 変換ビューポートを構築する（renderTract.js と共有）。
@@ -155,19 +155,15 @@ export function formatHandleReadout(handleId, params = {}) {
       return `顎 ${fmtSignedShort(params.jawOpen || 0)}`;
     case 'tongue':
       return `舌 前後 ${fmtSignedShort(params.tongueFrontBack || 0)} / 高さ ${fmtSignedShort(params.tongueHeight || 0)}`;
-    case 'tip':
-      return `舌尖 ${fmtSignedShort(params.tongueTipHeight || 0)}`;
     case 'lip':
-      return `唇 開き ${fmtSignedShort(params.lipOpen || 0)} / 突出し ${fmtSignedShort(params.lipProtrusion || 0)}`;
-    case 'larynx':
-      return `喉頭 ${fmtSignedShort(params.larynxHeight || 0)}`;
+      return `唇 丸め ${fmtSignedShort(extractLipRound(params))}`;
     default:
       return '';
   }
 }
 
 /**
- * 現在の声道・解剖ジオメトリ・ビューポートから全5つまみの位置とガイド幾何を算出する。
+ * 現在の声道・解剖ジオメトリ・ビューポートから全3つまみの位置とガイド幾何を算出する。
  */
 export function computeHandles(tract, anatomy, viewport) {
   const p = tract.params || {};
@@ -196,37 +192,15 @@ export function computeHandles(tract, anatomy, viewport) {
     y: tongueCenterY + (p.tongueHeight || 0) * tongueSpanY,
   };
 
-  // 3. 舌尖（上下 1D）
-  const tipPos = {
-    x: meta.tongueTip.x,
-    y: meta.tongueTip.y,
-  };
-  const tipSpanY = DRAG_SPANS_MALE.tipY * lScale;
-  const tipCurVal = clamp(p.tongueTipHeight || 0, -1, 1);
-  const tipMinY = tipPos.y - (tipCurVal + 1) * tipSpanY;
-  const tipMaxY = tipPos.y + (1 - tipCurVal) * tipSpanY;
-
-  // 4. 唇（上下＝開き、前後＝突き出し 2D。実際の可動域でガイド枠を算出）
+  // 3. 唇（1方向：横に引く -1 ↔ 丸めて突き出す +1）
   const lipPos = {
     x: meta.lipHandle.x,
     y: meta.lipHandle.y,
   };
   const lipVoice = tract.voiceType || (lScale < 0.9 ? 'female' : 'male');
   const jawCur = clamp(p.jawOpen || 0, -1, 1);
-  const lipOpenCur = clamp(p.lipOpen || 0, -1, 1);
-  const lipProtrCur = clamp(p.lipProtrusion || 0, -1, 1);
-  const lipLeftCm = computeLipHandleCm(lipOpenCur, 1, jawCur, lipVoice).x;
-  const lipRightCm = computeLipHandleCm(lipOpenCur, -1, jawCur, lipVoice).x;
-  const lipBotCm = computeLipHandleCm(1, lipProtrCur, jawCur, lipVoice).y;
-  const lipTopCm = computeLipHandleCm(-1, lipProtrCur, jawCur, lipVoice).y;
-
-  // 5. 喉頭（上下 1D）
-  const larynxPos = {
-    x: meta.larynxHandle.x,
-    y: meta.larynxHandle.y,
-  };
-  const larynxMinY = (-1.0 + 0.68) * lScale;
-  const larynxMaxY = (0.9 + 0.68) * lScale;
+  const lipStartCm = computeLipHandleForRoundCm(-1, jawCur, lipVoice);
+  const lipEndCm = computeLipHandleForRoundCm(1, jawCur, lipVoice);
 
   const byId = {
     jaw: {
@@ -257,45 +231,17 @@ export function computeHandles(tract, anatomy, viewport) {
         bottomLabel: '低',
       },
     },
-    tip: {
-      cmX: tipPos.x,
-      cmY: tipPos.y,
-      guide: {
-        type: 'line1d',
-        x0Cm: tipPos.x,
-        y0Cm: tipMinY,
-        x1Cm: tipPos.x,
-        y1Cm: tipMaxY,
-        startLabel: '低',
-        endLabel: '高',
-      },
-    },
     lip: {
       cmX: lipPos.x,
       cmY: lipPos.y,
       guide: {
-        type: 'cross2d',
-        xLeftCm: lipLeftCm,
-        xRightCm: lipRightCm,
-        yBotCm: lipBotCm,
-        yTopCm: lipTopCm,
-        leftLabel: '突',
-        rightLabel: '引',
-        topLabel: 'すぼめる',
-        bottomLabel: '開く',
-      },
-    },
-    larynx: {
-      cmX: larynxPos.x,
-      cmY: larynxPos.y,
-      guide: {
         type: 'line1d',
-        x0Cm: larynxPos.x,
-        y0Cm: larynxMinY,
-        x1Cm: larynxPos.x,
-        y1Cm: larynxMaxY,
-        startLabel: '低',
-        endLabel: '高',
+        x0Cm: lipStartCm.x,
+        y0Cm: lipStartCm.y,
+        x1Cm: lipEndCm.x,
+        y1Cm: lipEndCm.y,
+        startLabel: '横に引く',
+        endLabel: '丸める',
       },
     },
   };
@@ -368,47 +314,40 @@ export function applyHandleDrag(handleId, dragStart, pointerCm, anatomy) {
     };
   }
 
-  if (handleId === 'tip') {
-    return {
-      tongueTipHeight: clamp((sp.tongueTipHeight || 0) + dy / (DRAG_SPANS_MALE.tipY * lScale), -1, 1),
-    };
-  }
-
   if (handleId === 'lip') {
     const voiceType = anatomy.voiceType || (lScale < 0.9 ? 'female' : 'male');
-    const voice = VOICE_TYPES[voiceType] || VOICE_TYPES.male;
-    const wScale = voice.widthScale;
     const jawCur = clamp(sp.jawOpen || 0, -1, 1);
-    const startHandle = computeLipHandleCm(sp.lipOpen || 0, sp.lipProtrusion || 0, jawCur, voiceType);
+    const startLr = extractLipRound(sp);
+    const startHandle = computeLipHandleForRoundCm(startLr, jawCur, voiceType);
     const targetX = startHandle.x + dx;
     const targetY = startHandle.y + dy;
 
-    const targetDistCm = 8.73 * lScale - targetY;
-    const dLip = targetDistCm / wScale - (LIP_D0_MALE + 0.75 * jawCur);
-    const nextLipOpen = clamp(
-      dLip >= 0 ? dLip / LIP_Y_SPAN_POS_MALE : dLip / LIP_Y_SPAN_NEG_MALE,
-      -1,
-      1
-    );
+    const pNeg = computeLipHandleForRoundCm(-1, jawCur, voiceType);
+    const pZero = computeLipHandleForRoundCm(0, jawCur, voiceType);
+    const pPos = computeLipHandleForRoundCm(1, jawCur, voiceType);
 
-    const purse = Math.max(0, -nextLipOpen);
-    const xBase = (-9.44 - 0.06 * purse) * lScale;
-    const xDelta = (xBase - targetX) / lScale;
-    const nextLipProtrusion = clamp(
-      xDelta >= 0 ? xDelta / LIP_X_SPAN_POS_MALE : xDelta / LIP_X_SPAN_NEG_MALE,
-      -1,
-      1
-    );
+    const ax = pPos.x - pNeg.x;
+    const ay = pPos.y - pNeg.y;
+    const aLen = Math.hypot(ax, ay) || 1;
+    const ux = ax / aLen;
+    const uy = ay / aLen;
+
+    const sTarget = (targetX - pZero.x) * ux + (targetY - pZero.y) * uy;
+    const sPos = (pPos.x - pZero.x) * ux + (pPos.y - pZero.y) * uy;
+    const sNeg = (pNeg.x - pZero.x) * ux + (pNeg.y - pZero.y) * uy;
+
+    let nextLipRound = 0;
+    if (sTarget >= 0) {
+      nextLipRound = sPos > 1e-6 ? clamp(sTarget / sPos, 0, 1) : 0;
+    } else {
+      nextLipRound = sNeg < -1e-6 ? clamp(sTarget / (-sNeg), -1, 0) : 0;
+    }
+    const cleanLr = Object.is(nextLipRound, -0) ? 0 : nextLipRound;
 
     return {
-      lipProtrusion: nextLipProtrusion,
-      lipOpen: nextLipOpen,
-    };
-  }
-
-  if (handleId === 'larynx') {
-    return {
-      larynxHeight: clamp((sp.larynxHeight || 0) + dy / (DRAG_SPANS_MALE.larynxY * lScale), -1, 1),
+      lipRound: cleanLr,
+      lipOpen: cleanLr === 0 ? 0 : -cleanLr,
+      lipProtrusion: cleanLr,
     };
   }
 
@@ -419,7 +358,10 @@ export function applyHandleDrag(handleId, dragStart, pointerCm, anatomy) {
  * キーボード矢印キーによる ±0.05 ステップ更新パッチを算出する（純粋関数）。
  */
 export function applyHandleKeyStep(handleId, key, params = {}, step = KEY_STEP) {
-  const stepVal = (cur, delta) => Math.round(clamp((Number(cur) || 0) + delta, -1, 1) * 1000) / 1000;
+  const stepVal = (cur, delta) => {
+    const r = Math.round(clamp((Number(cur) || 0) + delta, -1, 1) * 1000) / 1000;
+    return Object.is(r, -0) ? 0 : r;
+  };
 
   if (handleId === 'jaw') {
     if (key === 'ArrowDown' || key === 'ArrowRight') {
@@ -439,24 +381,20 @@ export function applyHandleKeyStep(handleId, key, params = {}, step = KEY_STEP) 
     return null;
   }
 
-  if (handleId === 'tip') {
-    if (key === 'ArrowUp') return { tongueTipHeight: stepVal(params.tongueTipHeight, step) };
-    if (key === 'ArrowDown') return { tongueTipHeight: stepVal(params.tongueTipHeight, -step) };
-    return null;
-  }
-
   if (handleId === 'lip') {
-    if (key === 'ArrowLeft') return { lipProtrusion: stepVal(params.lipProtrusion, step) };
-    if (key === 'ArrowRight') return { lipProtrusion: stepVal(params.lipProtrusion, -step) };
-    if (key === 'ArrowDown') return { lipOpen: stepVal(params.lipOpen, step) };
-    if (key === 'ArrowUp') return { lipOpen: stepVal(params.lipOpen, -step) };
-    return null;
-  }
-
-  if (handleId === 'larynx') {
-    if (key === 'ArrowUp') return { larynxHeight: stepVal(params.larynxHeight, step) };
-    if (key === 'ArrowDown') return { larynxHeight: stepVal(params.larynxHeight, -step) };
-    return null;
+    const curLr = extractLipRound(params);
+    let next = null;
+    if (key === 'ArrowLeft' || key === 'ArrowUp') {
+      next = stepVal(curLr, step);
+    } else if (key === 'ArrowRight' || key === 'ArrowDown') {
+      next = stepVal(curLr, -step);
+    }
+    if (next === null) return null;
+    return {
+      lipRound: next,
+      lipOpen: next === 0 ? 0 : -next,
+      lipProtrusion: next,
+    };
   }
 
   return null;
@@ -466,6 +404,9 @@ export function applyHandleKeyStep(handleId, key, params = {}, step = KEY_STEP) 
  * ダブルタップ時に該当つまみのパラメータだけを中立 (0) に戻すパッチを返す。
  */
 export function getHandleResetPatch(handleId) {
+  if (handleId === 'lip') {
+    return { lipRound: 0, lipOpen: 0, lipProtrusion: 0 };
+  }
   const spec = HANDLE_SPECS.find((h) => h.id === handleId);
   if (!spec) return {};
   const patch = {};
@@ -497,6 +438,7 @@ export function attachTractInteraction(canvas, callbacks) {
   let focusedHandleId = null;
   let dragStart = null;
   let maxMovePx = 0;
+  let didApplyDragFrame = false;
   let lastPointerDownAt = 0;
 
   let lastTapId = null;
@@ -528,12 +470,12 @@ export function attachTractInteraction(canvas, callbacks) {
     if (!pendingPatch || !activeHandleId) return;
     const patch = pendingPatch;
     pendingPatch = null;
+    didApplyDragFrame = true;
     callbacks.onDragFrame(patch, activeHandleId);
   };
 
   // スマホでつまみ以外の場所ではページスクロール（pan-y）を妨げないため、
   // つまみに当たったタッチだけ preventDefault する。
-  // pointerdown が touchstart より先に発火するブラウザでも確実に防ぐため activeTouchId で管理する。
   const onTouchStart = (ev) => {
     if (activeTouchId !== null) return;
     if (activePointerId !== null && activePointerType !== 'touch') return;
@@ -587,6 +529,7 @@ export function attachTractInteraction(canvas, callbacks) {
     activePointerType = ev.pointerType || null;
     activeHandleId = hit.id;
     maxMovePx = 0;
+    didApplyDragFrame = false;
 
     const ptrCm = ctxData.viewport.fromPx(px, py);
     const meta = ctxData.anatomy.handlesMeta;
@@ -612,7 +555,6 @@ export function attachTractInteraction(canvas, callbacks) {
 
   const onPointerMove = (ev) => {
     if (activePointerId === null || ev.pointerId !== activePointerId) {
-      // ホバー時のカーソル表示（マウス）
       if (ev.pointerType === 'mouse') {
         const ctxData = callbacks.getContext();
         if (ctxData && ctxData.handles) {
@@ -629,8 +571,8 @@ export function attachTractInteraction(canvas, callbacks) {
     const dist = Math.hypot(px - dragStart.startPx, py - dragStart.startPy);
     if (dist > maxMovePx) maxMovePx = dist;
 
-    // タップ判定のブレを防ぐ微小デッドゾーン（3px 未満は動かさない）
-    if (maxMovePx < 3) return;
+    // タップ判定のブレを防ぐ微小デッドゾーン（DRAG_START_THRESHOLD_PX 未満は動かさない）
+    if (maxMovePx < DRAG_START_THRESHOLD_PX) return;
 
     const ptrCm = dragStart.viewport.fromPx(px, py);
     pendingPatch = applyHandleDrag(activeHandleId, dragStart, ptrCm, dragStart.anatomy);
@@ -644,7 +586,6 @@ export function attachTractInteraction(canvas, callbacks) {
 
     const pointerId = ev.pointerId;
     const finishedHandleId = activeHandleId;
-    const wasTap = !cancelled && maxMovePx <= TAP_MOVE_LIMIT_PX;
 
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
@@ -653,10 +594,15 @@ export function attachTractInteraction(canvas, callbacks) {
     if (pendingPatch && !cancelled) {
       const patch = pendingPatch;
       pendingPatch = null;
+      didApplyDragFrame = true;
       callbacks.onDragFrame(patch, finishedHandleId);
     } else {
       pendingPatch = null;
     }
+
+    // 形を動かした（pendingPatch を反映した、または移動量が開始閾値以上）場合はタップ扱いにしない
+    const didMove = didApplyDragFrame || maxMovePx >= DRAG_START_THRESHOLD_PX;
+    const wasTap = !cancelled && !didMove;
 
     // lostpointercapture の再入を防ぐため、releasePointerCapture より前に状態を解放する
     activePointerId = null;
@@ -664,6 +610,7 @@ export function attachTractInteraction(canvas, callbacks) {
     activeHandleId = null;
     activeTouchId = null;
     dragStart = null;
+    didApplyDragFrame = false;
     canvas.style.cursor = 'default';
 
     try {
@@ -692,7 +639,9 @@ export function attachTractInteraction(canvas, callbacks) {
 
     lastTapId = null;
     lastTapMs = 0;
-    callbacks.onDragEnd(finishedHandleId);
+    if (didMove) {
+      callbacks.onDragEnd(finishedHandleId);
+    }
   };
 
   const onPointerUp = (ev) => finishDrag(ev, false);

@@ -11,17 +11,19 @@
  */
 
 import {
-  PARAM_KEYS,
   clamp,
   computeVocalTract,
-  createNeutralParams,
-  sanitizeParams,
 } from './articulator.js';
 import { computeTransferFunction, evaluateTransferAtFreq } from './acoustics.js';
 import { extractFormants } from './formants.js';
 import { findNearestVowel } from './vowelData.js';
-import { evaluateVowelObjective } from './optimizer.js';
-import { getPresetParams, FALLBACK_PRESETS } from './presets.js';
+import {
+  evaluateVowelObjective,
+  buildClassificationSeed,
+  vec4ToParams,
+  paramsToVec4,
+} from './optimizer.js';
+import { getPresetParams, FALLBACK_PRESETS, createNeutralUiParams } from './presets.js';
 import { computeGlottalHarmonics } from './glottalSource.js';
 
 export const VOICE_ANALYSIS_CONFIG = Object.freeze({
@@ -45,17 +47,16 @@ export const VOICE_ANALYSIS_CONFIG = Object.freeze({
   }),
 });
 
-// 逆推定用の正則化重み（喉頭の高さ・唇の突き出し・喉頭管は大きく変えないよう強めに正則化）
+// 逆推定用の正則化重み（4本の母音パラメータのみを最適化、舌尖は 0・喉頭/喉頭管は UI 値で固定）
 export const INVERSE_REG_WEIGHTS = Object.freeze({
   jawOpen: 0.003,
   tongueFrontBack: 0.002,
   tongueHeight: 0.002,
-  tongueTipHeight: 0.045,
-  lipOpen: 0.004,
-  lipProtrusion: 0.085,
-  larynxHeight: 0.22,
-  epilarynxNarrow: 0.30,
+  lipRound: 0.005,
 });
+
+// 逆推定用の音声学的ソフト制約重み（プリセット最適化 1.5 より弱め、実測フォルマント適合を優先）
+export const INVERSE_CONSTRAINT_WEIGHT = 0.25;
 
 function median(arr) {
   if (!arr.length) return null;
@@ -891,21 +892,9 @@ export function analyzeVoiceSignal(rawSamples, sampleRate, options = {}) {
 }
 
 // ===========================================================================
-// 声道形状の逆推定（正則化付き Nelder-Mead・分割実行対応）
+// 声道形状の逆推定（4次元・正則化付き Nelder-Mead・分割実行対応）
+// 喉頭・喉頭管は fixedParams（現在の UI 値）を保ち、舌尖は 0 に固定する。
 // ===========================================================================
-
-function arrayToParams(vec) {
-  const p = createNeutralParams();
-  for (let i = 0; i < PARAM_KEYS.length; i++) {
-    p[PARAM_KEYS[i]] = clamp(vec[i], -1, 1);
-  }
-  return p;
-}
-
-function paramsToArray(params) {
-  const s = sanitizeParams(params);
-  return PARAM_KEYS.map((k) => s[k]);
-}
 
 function createSimplexState(fn, x0, initialStep = 0.22) {
   const n = x0.length;
@@ -1008,6 +997,20 @@ function buildInverseContext(targetFormants, voiceType, options = {}) {
     maxIterRefine = 100,
   } = options;
 
+  const rawFixed = options.fixedParams || options.baseParams || {};
+  const fixedParams = {
+    larynxHeight: clamp(
+      Number(rawFixed.larynxHeight ?? options.larynxHeight) || 0,
+      -1,
+      1
+    ),
+    epilarynxNarrow: clamp(
+      Number(rawFixed.epilarynxNarrow ?? options.epilarynxNarrow) || 0,
+      -1,
+      1
+    ),
+  };
+
   const target = {
     f1: Number(targetFormants.f1),
     f2: Number(targetFormants.f2),
@@ -1016,38 +1019,48 @@ function buildInverseContext(targetFormants, voiceType, options = {}) {
       : null,
   };
 
-  // 母音図上で最も近い母音のプリセットを初期値にする
+  // 母音図上で最も近い母音のプリセットを初期値にし、最寄り母音の音声学的分類を弱い制約として使う
   const nearest = findNearestVowel(target.f1, target.f2, voiceType, 'all');
-  const rounded = Boolean(nearest && nearest.vowel && nearest.vowel.rounded);
-  const presetSeed = nearest
-    ? getPresetParams(presets, voiceType, nearest.vowel.id)
-    : createNeutralParams();
+  const nearestVowel = nearest && nearest.vowel ? nearest.vowel : null;
+  const rounded = Boolean(nearestVowel && nearestVowel.rounded);
+  const classification = nearestVowel
+    ? {
+        height: nearestVowel.height,
+        backness: nearestVowel.backness,
+        rounding: nearestVowel.rounding,
+      }
+    : null;
+  const baseConstraintWeight = Number.isFinite(Number(options.constraintWeight))
+    ? Math.max(0, Number(options.constraintWeight))
+    : INVERSE_CONSTRAINT_WEIGHT;
+  const distBark = nearest && Number.isFinite(nearest.distBark) ? nearest.distBark : 0;
+  // 最寄り基準母音から離れるほど制約をさらに弱め、中間母音でも F1/F2 再現を損なわないようにする
+  const constraintWeight = classification
+    ? baseConstraintWeight / (1 + distBark * distBark)
+    : 0;
+  const presetSeed = nearestVowel
+    ? getPresetParams(presets, voiceType, nearestVowel.id)
+    : createNeutralUiParams();
 
-  // 第2シード（F1/F2 からの簡易ヒューリスティック）も比較して局所解を回避
-  const scale = voiceType === 'female' ? 1.18 : 1.0;
-  const f1Norm = clamp((target.f1 / scale - 500) / 300, -1, 1);
-  const f2Norm = clamp((target.f2 / scale - 1500) / 800, -1, 1);
-  const heuristicSeed = {
-    jawOpen: clamp(0.65 * f1Norm, -0.8, 0.9),
-    tongueFrontBack: clamp(0.85 * f2Norm, -0.9, 0.9),
-    tongueHeight: clamp(-0.85 * f1Norm, -0.9, 0.9),
-    tongueTipHeight: 0,
-    lipOpen: rounded ? -0.55 : clamp(0.45 * f1Norm, -0.5, 0.7),
-    lipProtrusion: rounded ? 0.30 : 0,
-    larynxHeight: 0,
-    epilarynxNarrow: 0,
-  };
+  // 第2シード（最寄り母音の分類と F1/F2 に沿った初期値）も比較して局所解を回避
+  const heuristicVec = buildClassificationSeed(classification, target, voiceType);
 
-  const seeds = [paramsToArray(presetSeed), paramsToArray(heuristicSeed)];
+  const seeds = [paramsToVec4(presetSeed), heuristicVec];
   const coarseFn = (vec) => evaluateVowelObjective(vec, target, voiceType, {
     rounded,
+    classification,
+    constraintWeight,
     regWeights,
+    fixedParams,
     f3Weight,
     df: 15,
   });
   const refineFn = (vec) => evaluateVowelObjective(vec, target, voiceType, {
     rounded,
+    classification,
+    constraintWeight,
     regWeights,
+    fixedParams,
     f3Weight,
     df: 10,
   });
@@ -1055,6 +1068,7 @@ function buildInverseContext(targetFormants, voiceType, options = {}) {
   return {
     target,
     nearest,
+    fixedParams,
     seeds,
     coarseFn,
     refineFn,
@@ -1063,11 +1077,17 @@ function buildInverseContext(targetFormants, voiceType, options = {}) {
   };
 }
 
-function finalizeInverseResult(bestVec, loss, totalIter, target, nearest, voiceType) {
-  const bestParams = arrayToParams(bestVec);
-  for (const key of PARAM_KEYS) {
-    bestParams[key] = Math.round(bestParams[key] * 1000) / 1000;
-  }
+function finalizeInverseResult(bestVec, loss, totalIter, target, nearest, voiceType, fixedParams) {
+  const round3 = (v) => {
+    const r = Math.round(clamp(v, -1, 1) * 1000) / 1000;
+    return Object.is(r, -0) ? 0 : r;
+  };
+  const roundedVec = bestVec.map(round3);
+  const bestParams = vec4ToParams(roundedVec, fixedParams);
+  bestParams.lipOpen = round3(-bestParams.lipRound);
+  bestParams.lipProtrusion = round3(bestParams.lipRound);
+  bestParams.larynxHeight = round3(fixedParams.larynxHeight);
+  bestParams.epilarynxNarrow = round3(fixedParams.epilarynxNarrow);
 
   const tract = computeVocalTract(bestParams, voiceType);
   const tf = computeTransferFunction(tract.sections, {
@@ -1121,7 +1141,15 @@ export function estimateTractFromFormants(targetFormants, voiceType = 'male', op
   const refined = bestFromSimplex(refSt);
   totalIter += refined.iterations;
 
-  return finalizeInverseResult(refined.x, refined.value, totalIter, ctx.target, ctx.nearest, voiceType);
+  return finalizeInverseResult(
+    refined.x,
+    refined.value,
+    totalIter,
+    ctx.target,
+    ctx.nearest,
+    voiceType,
+    ctx.fixedParams
+  );
 }
 
 /**
@@ -1130,7 +1158,7 @@ export function estimateTractFromFormants(targetFormants, voiceType = 'male', op
  *
  * @param {{ f1: number, f2: number, f3?: number|null }} targetFormants
  * @param {'male'|'female'} voiceType
- * @param {object} options - { presets?, chunkIters?, onProgress?, isCancelled? }
+ * @param {object} options - { presets?, fixedParams?, chunkIters?, onProgress?, isCancelled? }
  */
 export async function estimateTractFromFormantsAsync(targetFormants, voiceType = 'male', options = {}) {
   const {
@@ -1182,7 +1210,15 @@ export async function estimateTractFromFormantsAsync(targetFormants, voiceType =
   totalIter += refined.iterations;
   if (onProgress) onProgress(1);
 
-  return finalizeInverseResult(refined.x, refined.value, totalIter, ctx.target, ctx.nearest, voiceType);
+  return finalizeInverseResult(
+    refined.x,
+    refined.value,
+    totalIter,
+    ctx.target,
+    ctx.nearest,
+    voiceType,
+    ctx.fixedParams
+  );
 }
 
 /**

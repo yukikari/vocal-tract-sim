@@ -35,90 +35,16 @@ export const VOICE_TYPES = Object.freeze({
   }),
 });
 
-export const PARAM_SPECS = Object.freeze([
-  {
-    key: 'jawOpen',
-    label: '顎の開き',
-    shortLabel: '顎',
-    lowLabel: '閉じる',
-    highLabel: '開く',
-    color: '#e11d48',
-    incText: '顎をもっと開く',
-    decText: '顎を少し閉じる',
-  },
-  {
-    key: 'tongueFrontBack',
-    label: '舌体の前後位置',
-    shortLabel: '舌前',
-    lowLabel: '奥',
-    highLabel: '前',
-    color: '#2563eb',
-    incText: '舌を前へ出す',
-    decText: '舌を奥へ引く',
-  },
-  {
-    key: 'tongueHeight',
-    label: '舌体の高さ',
-    shortLabel: '舌高',
-    lowLabel: '低い',
-    highLabel: '高い',
-    color: '#0891b2',
-    incText: '舌を高く上げる（狭める）',
-    decText: '舌を低く下げる',
-  },
-  {
-    key: 'tongueTipHeight',
-    label: '舌尖の高さ',
-    shortLabel: '舌尖',
-    lowLabel: '下げる',
-    highLabel: '上げる',
-    color: '#7c3aed',
-    incText: '舌先を上げる',
-    decText: '舌先を下げる',
-  },
-  {
-    key: 'lipOpen',
-    label: '唇の開き',
-    shortLabel: '唇開',
-    lowLabel: 'すぼめる',
-    highLabel: '開く',
-    color: '#d97706',
-    incText: '唇を大きく開く',
-    decText: '唇をすぼめる（狭める）',
-  },
-  {
-    key: 'lipProtrusion',
-    label: '唇の突き出し',
-    shortLabel: '唇突',
-    lowLabel: '引く',
-    highLabel: '突き出す',
-    color: '#ea580c',
-    incText: '唇を前に突き出す',
-    decText: '唇を引く（横に引く）',
-  },
-  {
-    key: 'larynxHeight',
-    label: '喉頭の高さ',
-    shortLabel: '喉頭',
-    lowLabel: '下げる',
-    highLabel: '上げる',
-    color: '#16a34a',
-    incText: '喉頭を少し上げる',
-    decText: '喉頭を下げる',
-  },
-  {
-    key: 'epilarynxNarrow',
-    label: '喉頭管の狭め',
-    shortLabel: '喉頭管',
-    lowLabel: '広げる',
-    highLabel: '狭める',
-    color: '#db2777',
-    incText: '喉頭管を狭める（響きを集める）',
-    decText: '喉頭管を広げる',
-  },
+export const PARAM_KEYS = Object.freeze([
+  'jawOpen',
+  'tongueFrontBack',
+  'tongueHeight',
+  'tongueTipHeight',
+  'lipOpen',
+  'lipProtrusion',
+  'larynxHeight',
+  'epilarynxNarrow',
 ]);
-
-export const PARAM_KEYS = Object.freeze(PARAM_SPECS.map((s) => s.key));
 
 export function createNeutralParams() {
   return {
@@ -358,6 +284,7 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
 
     const gFront = gaussian(u, 0.78, 0.11) * wNoLips;
     // 舌尖窓にも wNoLips をかけ、唇面積が変わらないようにする
+    // （UI・プリセット・逆推定では tongueTipHeight は常に 0 固定のため dTip = 0 となるが、内部8パラメータ互換のため残す）
     const gTip = gaussian(u, 0.85, 0.055) * wNoLips;
     const gLip = smoothstep(0.86, 0.94, u);
     const gJaw = smoothstep(0.45, 0.90, u);
@@ -378,7 +305,7 @@ export function computeVocalTract(rawParams = {}, voiceType = 'male') {
     // 2. 顎の開き（口腔前方〜唇を開く＋大きく開くと咽頭がわずかに狭まる）
     const dJaw = 0.75 * p.jawOpen * gJaw - 0.18 * Math.max(0, p.jawOpen) * gPhx;
 
-    // 3. 舌尖の高さ（歯茎部 u=0.85 の狭め）
+    // 3. 舌尖の高さ（歯茎部 u=0.85 の狭め。UI等では tongueTipHeight=0 固定のため通常は常に 0）
     const dTip = -0.85 * p.tongueTipHeight * gTip;
 
     // 4. 唇の開き（唇部 u=0.88..1.0 の開口）

@@ -253,6 +253,37 @@ body {
   font-weight: 600;
 }
 
+/* URL共有からの団の目標取り込み確認バー */
+.import-banner {
+  border-top: 1px solid var(--divider);
+  background: var(--color-b-soft);
+}
+
+.import-banner-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 9px calc(12px + env(safe-area-inset-right, 0px)) 9px calc(12px + env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.import-banner-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.import-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 /* =========================================================================
    共通ボタン・セグメント
    ========================================================================= */
@@ -554,12 +585,37 @@ body {
   color: var(--warn);
 }
 
-/* 響き（歌唱フォルマント）スリムバー */
-.resonance-bar {
+/* 響き欄（喉頭を下げる + 歌唱フォルマント） */
+.resonance-panel {
   margin-top: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.resonance-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.resonance-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.resonance-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resonance-end {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .resonance-label {
@@ -581,13 +637,20 @@ body {
 .resonance-val {
   font-size: var(--text-sm);
   color: var(--text-muted);
-  min-width: 32px;
+  min-width: 44px;
   text-align: right;
   white-space: nowrap;
 }
 
+.resonance-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
 .tract-hint {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
@@ -702,6 +765,29 @@ body {
   line-height: 1.4;
 }
 
+.pitch-advice-note {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-b);
+  line-height: 1.4;
+}
+
+.voice-f0-row {
+  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.voice-f0-text {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-a);
+  line-height: 1.35;
+}
+
 .voice-alert {
   margin: 10px 0 0;
   padding: 8px 10px;
@@ -713,7 +799,47 @@ body {
   line-height: 1.4;
 }
 
-/* --- 3. 母音の選択チップ（横スクロール1行） --- */
+/* --- 3. 歌い方の基準＋母音の選択チップ --- */
+.singing-mode-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.segmented-mode {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, auto));
+  width: 100%;
+  max-width: 420px;
+}
+
+.segmented-mode .seg-btn {
+  padding: 5px 6px;
+  text-align: center;
+  min-height: 34px;
+}
+
+.mode-note {
+  margin: 0 0 6px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.choir-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+
+.chip-empty {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  padding: 6px 2px;
+}
+
 .chip-scroller {
   display: flex;
   flex-wrap: nowrap;
@@ -1356,7 +1482,12 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .tract-stage {
-    height: clamp(460px, calc(100vh - 170px), 660px);
+    height: clamp(420px, calc(100vh - 260px), 600px);
+  }
+
+  .resonance-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
   }
 
   .chart-stage {
