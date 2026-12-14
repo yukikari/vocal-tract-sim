@@ -26,6 +26,7 @@ import {
   UI_PARAM_SPECS,
   FALLBACK_PRESETS,
   createNeutralUiParams,
+  extractLipRound,
   normalizeParams,
   loadPresets,
   getPresetParams,
@@ -53,6 +54,7 @@ import { VocalSynthEngine } from './audio.js';
 import { renderVocalTract } from './renderTract.js';
 import { renderSpectrum } from './renderSpectrum.js';
 import { renderVowelChart } from './renderVowelChart.js';
+import { getLipRoundMismatchMessage } from './ipaChart.js';
 import { attachTractInteraction } from './tractInteraction.js';
 import {
   analyzeVoiceSignal,
@@ -63,6 +65,7 @@ const SPECTRUM_DF = 10;
 const MAX_RECORD_SEC = 10;
 const MAX_VOICE_FILE_BYTES = 20 * 1024 * 1024; // 20 MB
 const CHIP_LONG_PRESS_MS = 450;
+const CHART_MODE_STORAGE_KEY = 'vocal-tract-sim:chart-mode:v1';
 
 const synth = new VocalSynthEngine();
 
@@ -79,6 +82,7 @@ const state = {
   includeRadiation: true,
   radiationModel: 'piston',
   chartGroup: 'mode',       // 既定: 歌い方の基準に合わせる
+  chartMode: 'f1f2',        // 'f1f2' | 'ipa'
   axisScale: 'bark',
   showSensitivities: false, // 既定オフ
   showCardinal: false,      // 既定オフ
@@ -114,6 +118,7 @@ const state = {
 
   // 音声読込・解析・逆推定
   voiceAnalysis: null,
+  voiceEstimatedLipRound: null,
   useVoiceF0: false,
   preVoiceF0: null,
   lastVoiceRaw: null,
@@ -187,6 +192,7 @@ const el = {
 
   // 4. 母音図
   vowelChartCanvas: document.getElementById('vowelChartCanvas'),
+  ipaChartNote: document.getElementById('ipaChartNote'),
   clearVoiceQuickBtn: document.getElementById('clearVoiceQuickBtn'),
 
   // 5. 今/目標 比較
@@ -245,6 +251,7 @@ const el = {
   vibDepthVal: document.getElementById('vibDepthVal'),
 
   chartGroupSel: document.getElementById('chartGroupSel'),
+  axisScaleRow: document.getElementById('axisScaleRow'),
   axisScaleSel: document.getElementById('axisScaleSel'),
   targetVowelSel: document.getElementById('targetVowelSel'),
   showSensChk: document.getElementById('showSensChk'),
@@ -431,6 +438,15 @@ function getParamsForVowelInMode(vowelId, voiceType = state.voiceType) {
     return getChoralAlphaPreset(vowelId, voiceType);
   }
   return getPresetParams(state.presets, voiceType, vowelId);
+}
+
+function getTargetLipRound(activeTarget, voiceType = state.voiceType) {
+  if (!activeTarget) return null;
+  if (activeTarget.isChoirTarget && activeTarget.params) {
+    return extractLipRound(activeTarget.params);
+  }
+  const targetParams = getParamsForVowelInMode(activeTarget.id, voiceType);
+  return targetParams ? extractLipRound(targetParams) : null;
 }
 
 function getSaveChoirVowelId() {
@@ -1094,6 +1110,17 @@ function setAdvicePrimaryText(text) {
   }
 }
 
+function setAdviceSecondaryText(text) {
+  if (!el.adviceSecondary) return;
+  if (text) {
+    el.adviceSecondary.textContent = text;
+    el.adviceSecondary.classList.remove('hidden');
+  } else {
+    el.adviceSecondary.textContent = '';
+    el.adviceSecondary.classList.add('hidden');
+  }
+}
+
 function setPitchAdviceNote(activeTarget) {
   if (!el.pitchAdviceNote) return;
   if (activeTarget && activeTarget.pitchAdjusted) {
@@ -1136,10 +1163,7 @@ function updateCoachingUI() {
     state.isInsideTargetEllipse = false;
     if (el.targetBadgeRow) el.targetBadgeRow.classList.add('hidden');
     setAdvicePrimaryText('下の母音を選ぶと近づけ方を表示します');
-    if (el.adviceSecondary) {
-      el.adviceSecondary.textContent = '';
-      el.adviceSecondary.classList.add('hidden');
-    }
+    setAdviceSecondaryText('');
     setPitchAdviceNote(null);
     return;
   }
@@ -1149,20 +1173,21 @@ function updateCoachingUI() {
   if (el.targetBadgeText) el.targetBadgeText.textContent = `目標 ${targetLbl}`;
   setPitchAdviceNote(activeTarget);
 
+  const curLipRound = extractLipRound(state.params);
+  const targetLipRound = getTargetLipRound(activeTarget, state.voiceType);
+  const lipMismatchMsg = getLipRoundMismatchMessage(curLipRound, targetLipRound);
+
   if (!curF1 || !curF2) {
     state.isInsideTargetEllipse = false;
     setAdvicePrimaryText('狭めを少し緩めてください');
-    if (el.adviceSecondary) el.adviceSecondary.classList.add('hidden');
+    setAdviceSecondaryText(lipMismatchMsg || '');
     return;
   }
 
   const ellipseCheck = evaluateInsideTargetEllipse(curF1, curF2, activeTarget);
   if (ellipseCheck.inside) {
     setAdvicePrimaryText(`目標の範囲内です（${targetLbl}）`);
-    if (el.adviceSecondary) {
-      el.adviceSecondary.textContent = '';
-      el.adviceSecondary.classList.add('hidden');
-    }
+    setAdviceSecondaryText(lipMismatchMsg || '');
     return;
   }
 
@@ -1179,19 +1204,17 @@ function updateCoachingUI() {
 
   if (!rec.suggestions.length) {
     setAdvicePrimaryText('つまみではこれ以上近づけにくい位置です（模型の限界）');
-    if (el.adviceSecondary) el.adviceSecondary.classList.add('hidden');
+    setAdviceSecondaryText(lipMismatchMsg || '');
     return;
   }
 
   setAdvicePrimaryText(rec.suggestions[0].instruction);
-  if (el.adviceSecondary) {
-    if (rec.suggestions[1]) {
-      el.adviceSecondary.textContent = `次に：${rec.suggestions[1].instruction}`;
-      el.adviceSecondary.classList.remove('hidden');
-    } else {
-      el.adviceSecondary.textContent = '';
-      el.adviceSecondary.classList.add('hidden');
-    }
+  if (lipMismatchMsg) {
+    setAdviceSecondaryText(lipMismatchMsg);
+  } else if (rec.suggestions[1]) {
+    setAdviceSecondaryText(`次に：${rec.suggestions[1].instruction}`);
+  } else {
+    setAdviceSecondaryText('');
   }
 }
 
@@ -1227,6 +1250,66 @@ function renderSpectrumOnly(preSnaps = null) {
   });
 }
 
+function loadChartModeFromStorage() {
+  try {
+    const saved = globalThis.localStorage && globalThis.localStorage.getItem(CHART_MODE_STORAGE_KEY);
+    return saved === 'ipa' ? 'ipa' : 'f1f2';
+  } catch {
+    return 'f1f2';
+  }
+}
+
+function saveChartModeToStorage(mode) {
+  try {
+    if (globalThis.localStorage) {
+      globalThis.localStorage.setItem(CHART_MODE_STORAGE_KEY, mode);
+    }
+  } catch {
+    // プライベートモード等で保存不可でも続行
+  }
+}
+
+function updateChartModeUI() {
+  const isIpa = state.chartMode === 'ipa';
+  document.querySelectorAll('[data-chart-mode]').forEach((btn) => {
+    const active = btn.dataset.chartMode === state.chartMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  if (el.ipaChartNote) {
+    el.ipaChartNote.classList.toggle('hidden', !isIpa);
+  }
+  if (el.axisScaleSel) {
+    el.axisScaleSel.disabled = isIpa;
+  }
+  if (el.axisScaleRow) {
+    el.axisScaleRow.classList.toggle('is-disabled', isIpa);
+    el.axisScaleRow.title = isIpa ? 'F1–F2 表示のときだけ変更できます' : '';
+  }
+  if (el.vowelChartCanvas) {
+    el.vowelChartCanvas.setAttribute(
+      'aria-label',
+      isIpa
+        ? 'IPA母音図。現在位置と目標母音を換算表示し、母音記号のタップで目標設定・読込ができます'
+        : 'F1・F2母音図。現在位置と目標母音を表示し、母音記号のタップで目標設定・読込ができます'
+    );
+  }
+}
+
+function setChartMode(mode, persist = true) {
+  const next = mode === 'ipa' ? 'ipa' : 'f1f2';
+  if (state.chartMode === next) {
+    updateChartModeUI();
+    return;
+  }
+  state.chartMode = next;
+  if (persist) {
+    saveChartModeToStorage(next);
+  }
+  updateChartModeUI();
+  renderChartOnly();
+}
+
 function renderChartOnly(preSnaps = null) {
   const { snapA, snapB } = preSnaps || getABSnapshots();
   const activeTarget = getActiveTarget();
@@ -1244,22 +1327,30 @@ function renderChartOnly(preSnaps = null) {
   const chartSensitivities = state.sensitivities.filter((s) => s.key !== 'larynxHeight');
 
   state.chartHitTargets = renderVowelChart(el.vowelChartCanvas, {
+    chartMode: state.chartMode,
     vowels: chartVowels,
     cardinalVowels: CARDINAL_VOWELS,
     showCardinal: state.showCardinal,
     voiceType: state.voiceType,
+    presets: state.presets,
     axisScale: state.axisScale,
     currentF1: curF1,
     currentF2: curF2,
+    currentLipRound: extractLipRound(state.params),
     activeTarget,
     isInsideTarget: Boolean(ellipseCheck && ellipseCheck.inside),
     sensitivities: chartSensitivities,
     showSensitivities: state.showSensitivities,
-    formantsA: snapA ? snapA.f1f2 : null,
-    formantsB: snapB ? snapB.f1f2 : null,
+    formantsA: snapA && snapA.f1f2
+      ? { ...snapA.f1f2, lipRound: state.slotA ? extractLipRound(state.slotA.params) : 0 }
+      : null,
+    formantsB: snapB && snapB.f1f2
+      ? { ...snapB.f1f2, lipRound: state.slotB ? extractLipRound(state.slotB.params) : 0 }
+      : null,
     showAB: state.showAB,
     voiceTrajectory: va ? va.voicedFrames : null,
     voiceRepresentative: va && va.ok ? va.representative : null,
+    voiceLipRound: state.voiceEstimatedLipRound,
   });
 }
 
@@ -2163,6 +2254,7 @@ function updateVoiceLowConfidenceAlert(analysis) {
 async function processVoiceBuffer(samples, sampleRate, sourceLabel = '音声') {
   const myTaskId = ++state.voiceTaskId;
   state.lastVoiceRaw = { samples, sampleRate, sourceLabel };
+  state.voiceEstimatedLipRound = null;
 
   if (el.voiceStatusText) {
     el.voiceStatusText.textContent = `${sourceLabel} を解析中…`;
@@ -2254,6 +2346,7 @@ async function processVoiceBuffer(samples, sampleRate, sourceLabel = '音声') {
 
   const voice = VOICE_TYPES[state.voiceType];
   state.params = normalizeParams(est.params);
+  state.voiceEstimatedLipRound = extractLipRound(est.params);
   if (state.useVoiceF0 && Number.isFinite(rep.f0) && rep.f0 > 0) {
     state.f0 = clamp(rep.f0, voice.f0Min, voice.f0Max);
     if (el.f0Slider) el.f0Slider.value = String(state.f0.toFixed(1));
@@ -2320,6 +2413,7 @@ function clearVoiceAnalysisUI() {
   state.voiceTaskId++;
   const wasUsingVoice = state.useVoiceF0;
   state.voiceAnalysis = null;
+  state.voiceEstimatedLipRound = null;
   state.useVoiceF0 = false;
   state.lastVoiceRaw = null;
   if (wasUsingVoice) {
@@ -2620,6 +2714,15 @@ function bindEvents() {
   if (el.clearVoiceF0Btn) {
     el.clearVoiceF0Btn.addEventListener('click', releaseVoiceF0Priority);
   }
+
+  // 母音図の表示切替（F1–F2 / IPA母音図）
+  document.querySelectorAll('[data-chart-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.chartMode) {
+        setChartMode(btn.dataset.chartMode, true);
+      }
+    });
+  });
 
   // 母音図上の母音タップ（チップと同じ：1回目目標・2回目読込）
   if (el.vowelChartCanvas) {
@@ -2922,6 +3025,7 @@ async function init() {
   // 保存済みの団の目標を読み込む（v2 キー。未移行時は v1 から一度だけ移行しズレを検査）
   const stored = loadChoirTargetsFromStorage();
   state.choirTargets = stored.targets;
+  state.chartMode = loadChartModeFromStorage();
 
   buildSlidersUI();
   syncSingingOptionSliders();
@@ -2929,6 +3033,7 @@ async function init() {
   buildPresetChips();
   buildTargetSelect();
   updateSingingModeUI();
+  updateChartModeUI();
   initMicAvailability();
   bindEvents();
   setupResizeObservers();
@@ -2958,6 +3063,9 @@ async function init() {
 
   if (state.activePresetId) {
     applyVowelPreset(state.activePresetId);
+  } else {
+    updateCoachingUI();
+    renderChartOnly();
   }
 }
 

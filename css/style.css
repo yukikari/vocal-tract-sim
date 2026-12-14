@@ -943,6 +943,63 @@ body {
   touch-action: manipulation;
 }
 
+.chart-overlay-top {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.chart-mode-toggle {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.chart-mode-btn {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 5px 11px;
+  min-height: 30px;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.chart-mode-btn:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.chart-mode-btn.active {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+}
+
+.chart-note {
+  margin: 6px 0 0;
+  width: 100%;
+  max-width: 380px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
 .chart-clear-voice {
   display: inline-flex;
   align-items: center;
@@ -1184,6 +1241,11 @@ body {
   max-width: 100%;
 }
 
+.select-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .check-inline {
   display: inline-flex;
   align-items: center;
@@ -1324,6 +1386,10 @@ input[type="range"]::-moz-range-thumb {
   font-size: var(--text-md);
 }
 
+.setting-row.is-disabled {
+  opacity: 0.55;
+}
+
 .setting-checks {
   display: flex;
   flex-wrap: wrap;
@@ -1438,6 +1504,10 @@ input[type="range"]::-moz-range-thumb {
     max-height: none;
   }
 
+  .chart-note {
+    max-width: none;
+  }
+
   .slider-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 20px;
@@ -1495,6 +1565,10 @@ input[type="range"]::-moz-range-thumb {
     aspect-ratio: auto;
     height: clamp(270px, 34vh, 360px);
     max-height: none;
+  }
+
+  .chart-note {
+    max-width: none;
   }
 
   .slider-list {

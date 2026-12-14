@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>発声シミュレータ</title>
   <meta name="claude:search" content="正中矢状断の声道図上で顎・舌・唇の3つのつまみを直接動かし、母音図上の許容楕円と合成音の変化を確かめる発声シミュレータ。日本語（合唱・話し声）・イタリア語/ラテン語・団の目標の設定、音高に応じた目標調整、録音による逆推定に対応。">
-  <link rel="stylesheet" href="./css/style.css?v=f1034adbfe">
+  <link rel="stylesheet" href="./css/style.css?v=7eaceeae65">
 </head>
 <body>
   <!-- 上部バー（1行固定：アプリ名・男声/女声・再生・録音） -->
@@ -157,7 +157,14 @@
     <section class="area-chart" aria-label="母音図">
       <div class="chart-stage">
         <canvas id="vowelChartCanvas" role="img" aria-label="F1・F2母音図。現在位置と目標母音を表示し、母音記号のタップで目標設定・読込ができます"></canvas>
+        <div class="chart-overlay-top">
+          <div class="chart-mode-toggle" role="group" aria-label="母音図の表示切替">
+            <button type="button" class="chart-mode-btn active" data-chart-mode="f1f2" aria-pressed="true">F1–F2</button>
+            <button type="button" class="chart-mode-btn" data-chart-mode="ipa" aria-pressed="false">母音図</button>
+          </div>
+        </div>
       </div>
+      <p id="ipaChartNote" class="chart-note hidden">点は F1・F2 と唇の丸めから換算した目安です</p>
       <button type="button" id="clearVoiceQuickBtn" class="chart-clear-voice hidden">声を消去</button>
     </section>
 
@@ -373,7 +380,7 @@
                 <option value="choral">合唱 IPA</option>
               </select>
             </label>
-            <label class="setting-row">
+            <label id="axisScaleRow" class="setting-row">
               <span>軸の種類</span>
               <select id="axisScaleSel" class="select-input">
                 <option value="bark">Bark 軸</option>
@@ -416,7 +423,7 @@
     <div class="modal-body" id="sourcesContent"></div>
   </dialog>
 
-  <script type="importmap" id="version-map">{"imports":{"./js/acoustics.js":"./js/acoustics.js?v=f1034adbfe","./js/anatomy.js":"./js/anatomy.js?v=f1034adbfe","./js/app.js":"./js/app.js?v=f1034adbfe","./js/articulator.js":"./js/articulator.js?v=f1034adbfe","./js/audio.js":"./js/audio.js?v=f1034adbfe","./js/formants.js":"./js/formants.js?v=f1034adbfe","./js/glottalSource.js":"./js/glottalSource.js?v=f1034adbfe","./js/optimizer.js":"./js/optimizer.js?v=f1034adbfe","./js/presets.js":"./js/presets.js?v=f1034adbfe","./js/renderSpectrum.js":"./js/renderSpectrum.js?v=f1034adbfe","./js/renderTract.js":"./js/renderTract.js?v=f1034adbfe","./js/renderVowelChart.js":"./js/renderVowelChart.js?v=f1034adbfe","./js/sensitivity.js":"./js/sensitivity.js?v=f1034adbfe","./js/singingTargets.js":"./js/singingTargets.js?v=f1034adbfe","./js/tractInteraction.js":"./js/tractInteraction.js?v=f1034adbfe","./js/voiceAnalysis.js":"./js/voiceAnalysis.js?v=f1034adbfe","./js/vowelData.js":"./js/vowelData.js?v=f1034adbfe"}}</script>
-  <script type="module" src="./js/app.js?v=f1034adbfe"></script>
+  <script type="importmap" id="version-map">{"imports":{"./js/acoustics.js":"./js/acoustics.js?v=7eaceeae65","./js/anatomy.js":"./js/anatomy.js?v=7eaceeae65","./js/app.js":"./js/app.js?v=7eaceeae65","./js/articulator.js":"./js/articulator.js?v=7eaceeae65","./js/audio.js":"./js/audio.js?v=7eaceeae65","./js/formants.js":"./js/formants.js?v=7eaceeae65","./js/glottalSource.js":"./js/glottalSource.js?v=7eaceeae65","./js/ipaChart.js":"./js/ipaChart.js?v=7eaceeae65","./js/optimizer.js":"./js/optimizer.js?v=7eaceeae65","./js/presets.js":"./js/presets.js?v=7eaceeae65","./js/renderSpectrum.js":"./js/renderSpectrum.js?v=7eaceeae65","./js/renderTract.js":"./js/renderTract.js?v=7eaceeae65","./js/renderVowelChart.js":"./js/renderVowelChart.js?v=7eaceeae65","./js/sensitivity.js":"./js/sensitivity.js?v=7eaceeae65","./js/singingTargets.js":"./js/singingTargets.js?v=7eaceeae65","./js/tractInteraction.js":"./js/tractInteraction.js?v=7eaceeae65","./js/voiceAnalysis.js":"./js/voiceAnalysis.js?v=7eaceeae65","./js/vowelData.js":"./js/vowelData.js?v=7eaceeae65"}}</script>
+  <script type="module" src="./js/app.js?v=7eaceeae65"></script>
 </body>
 </html>

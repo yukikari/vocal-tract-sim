@@ -26,6 +26,8 @@ python3 -m http.server 8000
    - **伊・羅**：出典確認済みの純粋母音 `[i e ɛ a ɔ u]`（ラテン語は `[i ɛ a ɔ u]`）に $\alpha=0.96$ を適用（原典未確認の `[o]` は非表示）。
    - **団**：**「この形を団の目標に保存」** で母音ごとに端末内（`localStorage`）へ保存した自団の目標を使えます。**「共有リンクをコピー」** で URL の `#hash`（短縮 base64url）に団の目標を入れたリンクを共有でき、開いた側のページ内確認バーから取り込めます。
 5. **母音チップ**（または **母音図** 上の記号）を1回タップすると **目標母音** に設定され、母音図上に **許容楕円**（基本半径 0.35 Bark の設計値）が表示されます。音高（再生用スライダー、または録音した声の $f_0$ を優先）が高いときは口を開けた母音へ目標 $F_1$ と楕円半径が自動調整されます。現在点が楕円内に入ると「目標の範囲内」と表示され、外にあるときは最も近づく動かし方の上位2件を案内します。チップをもう一度タップ（または長押し）するとその形を読み込みます。
+   - 母音図左上の **F1–F2 | 母音図** ボタンで、F1–F2 平面と IPA 母音図（台形）を切り替えられます（選択は端末内に保存）。
+   - IPA 母音図上の点は $F_1 \cdot F_2$ と唇の丸めから換算した目安で、円唇と非円唇の組（例：`i`・`y`）は同じ点の左右に並べて表します。
 6. **今を保存** と **目標と比べる** で「A（今）」と「B（目標）」を声道図・母音図・伝達関数に重ね表示し、**聞き比べ** ボタンで音を切り替えられます。
 7. 上部の **録音** ボタンからマイク録音（最長 10 秒）または音声ファイル（WAV / MP3 / M4A 等）を読み込むと、母音図上にフォルマント軌跡と代表点が表示され、喉頭・喉頭管の現在値を保ったまま4本の母音パラメータを逆推定して自動で A に保存します。録音・読込データは端末内でのみ処理し、外部へ送信しません。
 8. 数値・伝達関数・6本の調音スライダー（母音4本＋響き2本）・歌の目標設計値（$\alpha, w_u$）・音源設定・出典は **詳細** 折りたたみ内に収めています。
@@ -108,6 +110,7 @@ node tools/make-presets.mjs
 - `js/acoustics.js`: 損失付き伝送行列・口唇放射計算（DOM非依存）
 - `js/formants.js`: 放物線補間・肩検出・連続性追跡付きフォルマント抽出（DOM非依存）
 - `js/vowelData.js`: 母音基準データ・基本母音参考系列・Bark 変換・最近傍探索（DOM非依存）
+- `js/ipaChart.js`: IPA 母音台形の座標系・正準位置・Bark 空間アフィン換算・楕円写像（DOM非依存）
 - `js/singingTargets.js`: 歌の目標母音・音高追従・許容楕円・団の目標保存/base64url共有（DOM非依存）
 - `js/optimizer.js`: 4パラメータ Nelder-Mead プリセット最適化（DOM非依存）
 - `js/sensitivity.js`: 4パラメータ数値微分による感度ベクトル・日本語調整提案（DOM非依存）
@@ -118,7 +121,7 @@ node tools/make-presets.mjs
 - `js/renderTract.js` / `js/renderSpectrum.js` / `js/renderVowelChart.js`: 高DPI Canvas 描画（許容楕円・録音軌跡対応）
 - `js/app.js`: UI コントローラ
 - `tools/make-presets.mjs`: 4パラメータ プリセット最適化生成スクリプト
-- `tests/*.test.js`: `node --test` 用ユニットテスト（`acoustics` / `anatomy` / `articulator` / `formants` / `singingTargets` / `vowelData` / `voiceAnalysis`）
+- `tests/*.test.js`: `node --test` 用ユニットテスト（`acoustics` / `anatomy` / `articulator` / `formants` / `ipaChart` / `singingTargets` / `vowelData` / `voiceAnalysis`）
 - `package.json`: ES Modules 指定（`"type": "module"`・外部依存なし）
 
 ## ライセンス
