@@ -7,7 +7,7 @@
  */
 
 import { evaluateTransferAtFreq } from './acoustics.js';
-import { computeGlottalHarmonics } from './glottalSource.js';
+import { computeGlottalHarmonics, LF_RD_DEFAULT } from './glottalSource.js';
 
 export class VocalSynthEngine {
   constructor() {
@@ -84,7 +84,7 @@ export class VocalSynthEngine {
     const maxHarmonic = Math.max(1, Math.min(80, Math.floor(maxFreq / f0)));
 
     const glottal = computeGlottalHarmonics(maxHarmonic, {
-      openQuotient: spec.openQuotient ?? 0.60,
+      rd: spec.rd ?? LF_RD_DEFAULT,
       spectralTiltDbPerOct: spec.spectralTilt ?? 0,
     });
 

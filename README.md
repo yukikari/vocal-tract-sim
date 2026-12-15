@@ -76,7 +76,8 @@ node tools/make-presets.mjs
 ### 4. フォルマント抽出・感度計算・声門音源（`js/formants.js`, `js/sensitivity.js`, `js/glottalSource.js`, `js/audio.js`）
 - フォルマント F1〜F4 は $|H_U(f)|$ の極大付近で $1/|H_U(f)|^2$ に放物線補間を当てて算出し、肩検出と連続性追跡で番号ずれを防ぎます。
 - 感度計算（`js/sensitivity.js`）は母音用4パラメータについて基準値と同じ周波数刻みで数値微分します。
-- 声門音源は Rosenberg (1971) 型の多項式パルスを Web Audio `PeriodicWave` の2系統クロスフェードで再生します。
+- 声門音源は Liljencrants–Fant（LF）モデルの流量微分波形 $E(t)$ を Fant (1995) の単一パラメータ $R_d$（$0.3 \sim 2.7$、既定 $1.0$）で制御し、1周期 DFT から流量スペクトル $U_k = E_k / (j \cdot 2\pi k)$ を得て Web Audio `PeriodicWave` の2系統クロスフェードで再生します（スペクトル傾斜スライダーも併用可）。
+  - 出典: Fant, G., Liljencrants, J. & Lin, Q. (1985). *A four-parameter model of glottal flow.* STL-QPSR, 26(4), 1–13; Fant, G. (1995). *The LF-model revisited. Transformations and frequency domain analysis.* STL-QPSR, 36(2-3), 119–156.
 
 ### 5. 音声解析・声道形状の逆推定（`js/voiceAnalysis.js`）
 - 40 ms 窓の YIN 法（de Cheveigné & Kawahara 2002）による $f_0$ 推定、ダウンサンプル＋プリエンファシス＋自己相関法 LPC＋Aberth-Ehrlich 求根による F1〜F3 抽出、安定区間の中央値と信頼度判定を行います。
@@ -114,14 +115,14 @@ node tools/make-presets.mjs
 - `js/singingTargets.js`: 歌の目標母音・音高追従・許容楕円・団の目標保存/base64url共有（DOM非依存）
 - `js/optimizer.js`: 4パラメータ Nelder-Mead プリセット最適化（DOM非依存）
 - `js/sensitivity.js`: 4パラメータ数値微分による感度ベクトル・日本語調整提案（DOM非依存）
-- `js/glottalSource.js`: Rosenberg 声門音源・音名変換（DOM非依存）
+- `js/glottalSource.js`: Liljencrants–Fant（LF）声門音源（$R_d$ パラメータ化）・音名変換（DOM非依存）
 - `js/voiceAnalysis.js`: YIN $f_0$ 推定・自己相関 LPC フォルマント解析・4パラメータ分割実行逆推定（DOM非依存）
 - `js/presets.json` / `js/presets.js`: 母音プリセットデータと UI パラメータ変換・ローダ
 - `js/audio.js`: Web Audio API 倍音加算合成エンジン
 - `js/renderTract.js` / `js/renderSpectrum.js` / `js/renderVowelChart.js`: 高DPI Canvas 描画（許容楕円・録音軌跡対応）
 - `js/app.js`: UI コントローラ
 - `tools/make-presets.mjs`: 4パラメータ プリセット最適化生成スクリプト
-- `tests/*.test.js`: `node --test` 用ユニットテスト（`acoustics` / `anatomy` / `articulator` / `formants` / `ipaChart` / `singingTargets` / `vowelData` / `voiceAnalysis`）
+- `tests/*.test.js`: `node --test` 用ユニットテスト（`acoustics` / `anatomy` / `articulator` / `formants` / `glottalSource` / `ipaChart` / `singingTargets` / `vowelData` / `voiceAnalysis`）
 - `package.json`: ES Modules 指定（`"type": "module"`・外部依存なし）
 
 ## ライセンス

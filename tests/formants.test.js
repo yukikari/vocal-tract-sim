@@ -161,12 +161,12 @@ test('感度計算は基準値と摂動値で同じ df を使い、目標母音�
   assert.equal(recInside.isClose, true);
 });
 
-test('声門音源 Rosenberg パルスと音名表記の基本検証', () => {
+test('声門音源（Rosenberg パルス・LF 倍音）と音名表記の基本検証', () => {
   assert.equal(rosenbergPulse(0, 0.6), 0);
   assert.equal(rosenbergPulse(0.8, 0.6), 0);
   assert.ok(rosenbergPulse(0.39, 0.6) > 0.9);
 
-  const h = computeGlottalHarmonics(10, { openQuotient: 0.6, spectralTiltDbPerOct: 0 });
+  const h = computeGlottalHarmonics(10, { rd: 1.0, spectralTiltDbPerOct: 0 });
   const mag1 = Math.hypot(h.real[1], h.imag[1]);
   const mag10 = Math.hypot(h.real[10], h.imag[10]);
   assert.ok(mag1 > mag10, '基本波振幅が高次倍音より大きいこと');

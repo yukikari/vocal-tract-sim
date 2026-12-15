@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>発声シミュレータ</title>
   <meta name="claude:search" content="正中矢状断の声道図上で顎・舌・唇の3つのつまみを直接動かし、母音図上の許容楕円と合成音の変化を確かめる発声シミュレータ。日本語（合唱・話し声）・イタリア語/ラテン語・団の目標の設定、音高に応じた目標調整、録音による逆推定に対応。">
-  <link rel="stylesheet" href="./css/style.css?v=7eaceeae65">
+  <link rel="stylesheet" href="./css/style.css?v=68dc33f5a9">
 </head>
 <body>
   <!-- 上部バー（1行固定：アプリ名・男声/女声・再生・録音） -->
@@ -310,13 +310,13 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <label for="oqSlider">開放率（Oq）</label>
-                <span id="oqValText" class="mono val-text">0.60</span>
+                <label for="rdSlider">声の張り（Rd）</label>
+                <span id="rdValText" class="mono val-text">1.00</span>
               </div>
-              <input type="range" id="oqSlider" min="0.35" max="0.85" step="0.01" value="0.60">
+              <input type="range" id="rdSlider" min="0.3" max="2.7" step="0.05" value="1.0">
               <div class="slider-ends">
-                <span>張り</span>
-                <span>柔らかい</span>
+                <span>張った</span>
+                <span>息っぽい</span>
               </div>
             </div>
 
@@ -423,7 +423,7 @@
     <div class="modal-body" id="sourcesContent"></div>
   </dialog>
 
-  <script type="importmap" id="version-map">{"imports":{"./js/acoustics.js":"./js/acoustics.js?v=7eaceeae65","./js/anatomy.js":"./js/anatomy.js?v=7eaceeae65","./js/app.js":"./js/app.js?v=7eaceeae65","./js/articulator.js":"./js/articulator.js?v=7eaceeae65","./js/audio.js":"./js/audio.js?v=7eaceeae65","./js/formants.js":"./js/formants.js?v=7eaceeae65","./js/glottalSource.js":"./js/glottalSource.js?v=7eaceeae65","./js/ipaChart.js":"./js/ipaChart.js?v=7eaceeae65","./js/optimizer.js":"./js/optimizer.js?v=7eaceeae65","./js/presets.js":"./js/presets.js?v=7eaceeae65","./js/renderSpectrum.js":"./js/renderSpectrum.js?v=7eaceeae65","./js/renderTract.js":"./js/renderTract.js?v=7eaceeae65","./js/renderVowelChart.js":"./js/renderVowelChart.js?v=7eaceeae65","./js/sensitivity.js":"./js/sensitivity.js?v=7eaceeae65","./js/singingTargets.js":"./js/singingTargets.js?v=7eaceeae65","./js/tractInteraction.js":"./js/tractInteraction.js?v=7eaceeae65","./js/voiceAnalysis.js":"./js/voiceAnalysis.js?v=7eaceeae65","./js/vowelData.js":"./js/vowelData.js?v=7eaceeae65"}}</script>
-  <script type="module" src="./js/app.js?v=7eaceeae65"></script>
+  <script type="importmap" id="version-map">{"imports":{"./js/acoustics.js":"./js/acoustics.js?v=68dc33f5a9","./js/anatomy.js":"./js/anatomy.js?v=68dc33f5a9","./js/app.js":"./js/app.js?v=68dc33f5a9","./js/articulator.js":"./js/articulator.js?v=68dc33f5a9","./js/audio.js":"./js/audio.js?v=68dc33f5a9","./js/formants.js":"./js/formants.js?v=68dc33f5a9","./js/glottalSource.js":"./js/glottalSource.js?v=68dc33f5a9","./js/ipaChart.js":"./js/ipaChart.js?v=68dc33f5a9","./js/optimizer.js":"./js/optimizer.js?v=68dc33f5a9","./js/presets.js":"./js/presets.js?v=68dc33f5a9","./js/renderSpectrum.js":"./js/renderSpectrum.js?v=68dc33f5a9","./js/renderTract.js":"./js/renderTract.js?v=68dc33f5a9","./js/renderVowelChart.js":"./js/renderVowelChart.js?v=68dc33f5a9","./js/sensitivity.js":"./js/sensitivity.js?v=68dc33f5a9","./js/singingTargets.js":"./js/singingTargets.js?v=68dc33f5a9","./js/tractInteraction.js":"./js/tractInteraction.js?v=68dc33f5a9","./js/voiceAnalysis.js":"./js/voiceAnalysis.js?v=68dc33f5a9","./js/vowelData.js":"./js/vowelData.js?v=68dc33f5a9"}}</script>
+  <script type="module" src="./js/app.js?v=68dc33f5a9"></script>
 </body>
 </html>

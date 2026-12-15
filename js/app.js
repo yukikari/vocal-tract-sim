@@ -49,7 +49,12 @@ import {
   encodeChoirTargetsHash,
   decodeChoirTargetsHash,
 } from './singingTargets.js';
-import { freqToNoteLabel } from './glottalSource.js';
+import {
+  freqToNoteLabel,
+  LF_RD_DEFAULT,
+  LF_RD_MIN,
+  LF_RD_MAX,
+} from './glottalSource.js';
 import { VocalSynthEngine } from './audio.js';
 import { renderVocalTract } from './renderTract.js';
 import { renderSpectrum } from './renderSpectrum.js';
@@ -73,7 +78,7 @@ const state = {
   voiceType: 'male',
   params: createNeutralUiParams(),
   f0: VOICE_TYPES.male.f0Default,
-  openQuotient: 0.60,
+  rd: LF_RD_DEFAULT,
   spectralTilt: 0,
   volume: 0.60,
   vibratoEnabled: false,
@@ -238,8 +243,8 @@ const el = {
   f0ValText: document.getElementById('f0ValText'),
   f0MinLabel: document.getElementById('f0MinLabel'),
   f0MaxLabel: document.getElementById('f0MaxLabel'),
-  oqSlider: document.getElementById('oqSlider'),
-  oqValText: document.getElementById('oqValText'),
+  rdSlider: document.getElementById('rdSlider'),
+  rdValText: document.getElementById('rdValText'),
   tiltSlider: document.getElementById('tiltSlider'),
   tiltValText: document.getElementById('tiltValText'),
   volumeSlider: document.getElementById('volumeSlider'),
@@ -1047,7 +1052,7 @@ function recomputeAndRender({ deferSensitivity = false, immediateAudio = false, 
     synth.update({
       sections: tract.sections,
       f0: activeF0,
-      openQuotient: state.openQuotient,
+      rd: state.rd,
       spectralTilt: state.spectralTilt,
       radiationModel: state.radiationModel,
     }, immediateAudio);
@@ -1387,7 +1392,7 @@ function captureCurrentSlot() {
     params,
     voiceType: state.voiceType,
     f0: state.f0,
-    openQuotient: state.openQuotient,
+    rd: state.rd,
     spectralTilt: state.spectralTilt,
     shortLabel,
   };
@@ -1402,7 +1407,7 @@ function populateSlotBFromTargetVowel(vowelId) {
     params: targetParams,
     voiceType: state.voiceType,
     f0: state.f0,
-    openQuotient: state.openQuotient,
+    rd: state.rd,
     spectralTilt: state.spectralTilt,
     shortLabel: targetItem.shortLabel,
     targetVowelId: vowelId,
@@ -1420,14 +1425,17 @@ function loadSlot(which) {
   state.preVoiceF0 = null;
   state.params = normalizeParams(slot.params);
   state.f0 = slot.f0;
-  state.openQuotient = slot.openQuotient;
+  // 旧スナップショットに openQuotient のみある場合は無視して既定 Rd を使う
+  state.rd = Number.isFinite(Number(slot.rd))
+    ? clamp(Number(slot.rd), LF_RD_MIN, LF_RD_MAX)
+    : LF_RD_DEFAULT;
   state.spectralTilt = slot.spectralTilt;
   state.activeSlot = which;
   state.activePresetId = '';
 
   el.f0Slider.value = String(state.f0.toFixed(1));
-  el.oqSlider.value = String(state.openQuotient);
-  el.oqValText.textContent = state.openQuotient.toFixed(2);
+  if (el.rdSlider) el.rdSlider.value = String(state.rd);
+  if (el.rdValText) el.rdValText.textContent = state.rd.toFixed(2);
   el.tiltSlider.value = String(state.spectralTilt);
   el.tiltValText.textContent = `${state.spectralTilt.toFixed(1)} dB/oct`;
   updateF0Display();
@@ -1777,7 +1785,7 @@ function renderSourcesDialogContent() {
       <li><strong>断面積変換 (A = α·d^β)</strong>: Heinz, J. M. &amp; Stevens, K. N. (1965). On the relations between lateral cineradiographs, area functions, and acoustic spectra of speech. <em>Proc. 5th ICA</em>, A44.</li>
       <li><strong>損失付き伝送行列（粘性・熱伝導・軟組織壁）</strong>: Flanagan, J. L. (1972) <em>Speech Analysis, Synthesis and Perception</em>; Sondhi, M. M. (1974) <em>JASA</em> 55(5), 1070–1075; Ishizaka, K., French, J. C. &amp; Flanagan, J. L. (1975) <em>JASA</em> 57(3), 705–713; Sondhi, M. M. &amp; Schroeter, J. (1987) <em>IEEE Trans. ASSP</em> 35(7), 955–967.</li>
       <li><strong>口唇放射インピーダンス</strong>: 無限バッフル内円形ピストンの厳密式（Bessel J1 / Struve H1; Morse &amp; Ingard 1968; Kinsler et al.）および球バッフル並列 R-L 近似（R = ρc/A, 端補正 0.72a; Flanagan 1972; Chalker &amp; Mackerras 1985）。</li>
-      <li><strong>声門音源（多項式パルス）</strong>: Rosenberg, A. E. (1971). Effect of glottal pulse shape on the quality of natural vowels. <em>JASA</em> 49(2B), 583–590.</li>
+      <li><strong>声門音源（LF モデル・Rd パラメータ化）</strong>: Fant, G., Liljencrants, J. &amp; Lin, Q. (1985). A four-parameter model of glottal flow. <em>STL-QPSR</em> 26(4), 1–13; Fant, G. (1995). The LF-model revisited. Transformations and frequency domain analysis. <em>STL-QPSR</em> 36(2-3), 119–156.</li>
       <li><strong>Bark 尺度</strong>: Traunmüller, H. (1990). Analytical expressions for the tonotopic sensory scale. <em>JASA</em> 88(1), 97–100.</li>
       <li><strong>歌唱フォルマント（喉頭管狭め）</strong>: Sundberg, J. (1974). Articulatory interpretation of the "singing formant". <em>JASA</em> 55(4), 838–844.</li>
       <li><strong>歌の目標母音・音高追従</strong>: 喉頭低下による声道伸長（Sundberg &amp; Nordström 1976; Story, Titze &amp; Hoffman 1996）、日本語「う」の非円唇性（Okada 1999）、高音域の R1:f0 チューニングと上限（Joliveau, Smith &amp; Wolfe 2004a, 2004b; Titze 2008; Garnier et al. 2010）、合唱における F1・F2 の統一（Ternström &amp; Sundberg 1989; Ternström 2003）。なお α=0.96、w_u=0.70、k=1.08、τ=50 Hz、基本許容半径 0.35 Bark は設計値（目安）であり、「伊・羅」モードの基準フォルマントは独（SS2006）・英（PB1952）の実測値で代用しています。</li>
@@ -2280,7 +2288,7 @@ async function processVoiceBuffer(samples, sampleRate, sourceLabel = '音声') {
       synth.update({
         sections: state.tract.sections,
         f0: state.f0,
-        openQuotient: state.openQuotient,
+        rd: state.rd,
         spectralTilt: state.spectralTilt,
         radiationModel: state.radiationModel,
       });
@@ -2364,7 +2372,7 @@ async function processVoiceBuffer(samples, sampleRate, sourceLabel = '音声') {
     params: normalizeParams(est.params),
     voiceType: state.voiceType,
     f0: state.f0,
-    openQuotient: state.openQuotient,
+    rd: state.rd,
     spectralTilt: state.spectralTilt,
     shortLabel: near ? shortVowelLabel(near.vowel) : '声',
   };
@@ -2400,7 +2408,7 @@ function releaseVoiceF0Priority() {
     synth.update({
       sections: state.tract.sections,
       f0: state.f0,
-      openQuotient: state.openQuotient,
+      rd: state.rd,
       spectralTilt: state.spectralTilt,
       radiationModel: state.radiationModel,
     });
@@ -2428,7 +2436,7 @@ function clearVoiceAnalysisUI() {
     synth.update({
       sections: state.tract.sections,
       f0: state.f0,
-      openQuotient: state.openQuotient,
+      rd: state.rd,
       spectralTilt: state.spectralTilt,
       radiationModel: state.radiationModel,
     });
@@ -2461,7 +2469,7 @@ async function togglePlayback() {
     await synth.start({
       sections: state.tract.sections,
       f0: activeF0,
-      openQuotient: state.openQuotient,
+      rd: state.rd,
       spectralTilt: state.spectralTilt,
       radiationModel: state.radiationModel,
     });
@@ -2930,7 +2938,7 @@ function bindEvents() {
     synth.update({
       sections: state.tract.sections,
       f0: activeF0,
-      openQuotient: state.openQuotient,
+      rd: state.rd,
       spectralTilt: state.spectralTilt,
       radiationModel: state.radiationModel,
     });
@@ -2949,10 +2957,10 @@ function bindEvents() {
       renderChartOnly();
     });
   }
-  if (el.oqSlider) {
-    el.oqSlider.addEventListener('input', () => {
-      state.openQuotient = Number(el.oqSlider.value);
-      el.oqValText.textContent = state.openQuotient.toFixed(2);
+  if (el.rdSlider) {
+    el.rdSlider.addEventListener('input', () => {
+      state.rd = clamp(Number(el.rdSlider.value), LF_RD_MIN, LF_RD_MAX);
+      if (el.rdValText) el.rdValText.textContent = state.rd.toFixed(2);
       updateSynthOnly();
     });
   }
@@ -3029,6 +3037,8 @@ async function init() {
 
   buildSlidersUI();
   syncSingingOptionSliders();
+  if (el.rdSlider) el.rdSlider.value = String(state.rd);
+  if (el.rdValText) el.rdValText.textContent = state.rd.toFixed(2);
   configureF0ForVoice('male', false);
   buildPresetChips();
   buildTargetSelect();

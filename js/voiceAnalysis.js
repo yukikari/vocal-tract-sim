@@ -24,7 +24,7 @@ import {
   paramsToVec4,
 } from './optimizer.js';
 import { getPresetParams, FALLBACK_PRESETS, createNeutralUiParams } from './presets.js';
-import { computeGlottalHarmonics } from './glottalSource.js';
+import { computeGlottalHarmonics, LF_RD_DEFAULT } from './glottalSource.js';
 
 export const VOICE_ANALYSIS_CONFIG = Object.freeze({
   male: Object.freeze({
@@ -1222,19 +1222,19 @@ export async function estimateTractFromFormantsAsync(targetFormants, voiceType =
 }
 
 /**
- * 既存の声門音源（Rosenberg）× 声道伝達関数（放射込み）で母音時間波形を数値合成する。
+ * 声門音源（LF モデル、Rd パラメータ化）× 声道伝達関数（放射込み）で母音時間波形を数値合成する。
  * AudioContext を使わないため Node.js 環境でもそのまま動作する。
  *
  * @param {object} params - 8次元調音パラメータ
  * @param {'male'|'female'} voiceType
- * @param {object} options - { f0?, durationSec?, sampleRate?, openQuotient?, spectralTilt?, radiationModel? }
+ * @param {object} options - { f0?, durationSec?, sampleRate?, rd?, spectralTilt?, radiationModel? }
  */
 export function synthesizeVowelWaveform(params, voiceType = 'male', options = {}) {
   const {
     f0 = voiceType === 'female' ? 220 : 120,
     durationSec = 0.5,
     sampleRate = 16000,
-    openQuotient = 0.60,
+    rd = LF_RD_DEFAULT,
     spectralTilt = 0,
     radiationModel = 'piston',
   } = options;
@@ -1244,7 +1244,7 @@ export function synthesizeVowelWaveform(params, voiceType = 'male', options = {}
   const maxHarmonic = Math.max(1, Math.min(80, Math.floor(maxFreq / f0)));
 
   const glottal = computeGlottalHarmonics(maxHarmonic, {
-    openQuotient,
+    rd,
     spectralTiltDbPerOct: spectralTilt,
   });
 
